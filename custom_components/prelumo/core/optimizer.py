@@ -477,10 +477,13 @@ def optimize(
     p = params
     step = max(1, p.soc_step)
     lo, hi = p.min_soc, p.max_soc
-    # every % above TAPER_STRICT_FROM: the slow last % are planned without rounding
-    grid = sorted(set(range(lo, hi + 1, step)) | {hi, p.house_floor}
-                  | set(range(max(lo, TAPER_STRICT_FROM), hi + 1)))
     start_soc = int(round(min(hi, max(lo, soc_now))))
+    # every % above TAPER_STRICT_FROM: the slow last % are planned without rounding.
+    # start_soc is on the grid too, so idle (s1 == s0) is always a candidate in the first hour:
+    # a running hour with only seconds left can't reach a neighbouring step, and an off-grid
+    # start_soc then had no feasible move and no state to continue from at t=1 (KeyError).
+    grid = sorted(set(range(lo, hi + 1, step)) | {hi, p.house_floor, start_soc}
+                  | set(range(max(lo, TAPER_STRICT_FROM), hi + 1)))
     if terminal_price is None:
         terminal_price = min(h.buy for h in hours) * p.eta
     # terminal value: energy left in battery is worth something tomorrow

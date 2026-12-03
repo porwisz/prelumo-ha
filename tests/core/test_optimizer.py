@@ -979,3 +979,15 @@ def test_sell_within_pv_counts_each_month_apart():
     _, r, kept = cap_export(hrs, {(2026, 11): 500.0}, p.capacity_kwh, run)
     assert kept and exported_kwh(r.hours, (2026, 12)) <= 0.02 * p.capacity_kwh
     assert exported_kwh(r.hours, (2026, 11)) > 5
+
+
+def test_running_hour_with_seconds_left_off_grid_soc():
+    # replanning at hh:59:58: the running hour has 2 s, so no neighbouring SoC step (5 %) is
+    # reachable from an off-grid 57 % - idle must still be possible (was KeyError (57, ...))
+    from dataclasses import replace
+
+    hours = day(G13_BUY, FLAT_SELL)
+    hours[0] = replace(hours[0], duration_h=2 / 3600, load=0.0005)
+    r = optimize(hours, 57, P, Strategy.SELF_CONSUMPTION)
+    assert len(r.hours) == 24
+    assert r.hours[0].soc_start == 57 and r.hours[0].soc_end == 57
