@@ -36,7 +36,7 @@ _KEYS = [
     ("select", "strategy"), ("switch", "auto_mode"), ("switch", "shadow_mode"),
     ("switch", "grid_arbitrage"), ("switch", "safe_level"), ("switch", "sell_load_guard"), ("switch", "dhw_control"),
     ("switch", "dhw_schedule"), ("number", "dhw_night"), ("number", "dhw_keep"), ("number", "dhw_morning"),
-    ("number", "dhw_afternoon"), ("number", "dhw_evening"), ("switch", "dhw_evening"),
+    ("number", "dhw_afternoon"), ("number", "dhw_evening"),
     ("binary_sensor", "fallback_active"),
     ("binary_sensor", "full_charge_due"), ("binary_sensor", "grid_outage"),
     ("binary_sensor", "alert_charge"),
@@ -52,6 +52,9 @@ def _strategy(hass: HomeAssistant, coord: Any) -> dict[str, Any]:
         ents[key] = reg.async_get_entity_id(platform, DOMAIN, f"{entry_id}_{key}") or f"{platform}.{DOMAIN}_{key}"
     for platform, key in (("button", "draft_load"), ("button", "draft_write")):
         ents[key] = reg.async_get_entity_id(platform, DOMAIN, f"{entry_id}_{key}") or f"{platform}.{DOMAIN}_{key}"
+    # keys shared by two platforms: the strategy gets them under their own names
+    for platform, key, name in (("switch", "dhw_evening", "dhw_evening_switch"),):
+        ents[name] = reg.async_get_entity_id(platform, DOMAIN, f"{entry_id}_{key}") or f"{platform}.{DOMAIN}_{key}"
     slots = [
         {f: reg.async_get_entity_id(p, DOMAIN, f"{entry_id}_slot{n}_{f}") or f"{p}.{DOMAIN}_slot{n}_{f}"
          for p, f in (("time", "start"), ("number", "soc"), ("number", "power"), ("select", "mode"))}

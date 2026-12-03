@@ -264,7 +264,7 @@ function dhwView(E, D) {
           md("Zmiana nastawy, która właśnie obowiązuje, od razu trafia do pompy (chyba że temperaturę zmieniono ręcznie)."),
           { type: "heading", heading: "Sterowanie", icon: "mdi:tune" },
           tile(E.dhw_schedule, "Harmonogram CWU"), tile(E.dhw_control, "Optymalny start podbić"),
-          tile(E.dhw_evening, "Podbicie wieczorne", 12),
+          tile(E.dhw_evening_switch, "Włącz podbicie wieczorne", 12),
           ...now,
           tile(E.dhw_plan, "Najtańszy start podbicia", 12),
         ],

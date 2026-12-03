@@ -677,6 +677,11 @@ async def test_evening_hot_water_boost_runs_only_with_its_switch(hass: HomeAssis
     assert hass.states.get("switch.prelumo_dhw_evening").state == "on"
     assert float(hass.states.get("number.prelumo_dhw_evening").state) == 45
     assert [b.key for b in dhw.boosts()] == ["03-07", "18-20"]
+    from custom_components.prelumo.dashboard import _strategy
+
+    ents = _strategy(hass, coord)["entities"]  # the panel gets the setpoint and the switch apart
+    assert ents["dhw_evening"] == "number.prelumo_dhw_evening"
+    assert ents["dhw_evening_switch"] == "switch.prelumo_dhw_evening"
     coord.dhw_control = False  # boosts in the window's last hour
     dhw.plan, dhw.done, dhw.running = [], {}, {}
     day = dt_util.now().replace(minute=0, second=0, microsecond=0)
