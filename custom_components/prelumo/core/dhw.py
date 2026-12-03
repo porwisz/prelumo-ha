@@ -34,7 +34,9 @@ class DhwError(ValueError):
 
 # Named hot water temperatures (deg C): set as number entities, used by the boosts and the fixed
 # steps by name, so a temperature is changed in one place. The values here are the defaults.
-SETPOINTS: dict[str, float] = {"night": 30.0, "keep": 40.0, "morning": 48.0, "afternoon": 50.0}
+SETPOINTS: dict[str, float] = {"night": 30.0, "keep": 40.0, "morning": 48.0, "afternoon": 50.0, "evening": 45.0}
+# a boost heating to this setpoint runs only with its switch on (switch.prelumo_dhw_evening)
+OPTIONAL_SETPOINT = "evening"
 SETPOINT_MIN, SETPOINT_MAX = 10.0, 60.0
 
 

@@ -166,8 +166,8 @@
           "sell_load_margin": "Przy włączonym przełączniku „Ograniczaj sprzedaż przy wyższym zużyciu”: gdy trwa slot sprzedaży, a dom (bez EV) pobiera więcej niż prognoza o tyle procent (średnia z ostatnich 15 min), plan jest przeliczany ze zmierzonym poborem dla godzin tej sprzedaży - sprzedaje mniej (wyższy limit) albo przestaje, żeby dom nie kupował prądu po sprzedaży.",
           "pv_pessimistic": "Gdy Solcast podaje pv_estimate10, rezerwa na drogie godziny liczy na tę prognozę złego dnia zamiast stałego procentu prognozy.",
           "rce_estimate_share": "Godziny bez opublikowanej ceny RCE (jutro, przed ok. 14:00) liczone są jako ten procent mediany ceny z tej samej godziny w ostatnich dniach — plan może zostawić na nie energię. 0 = brak przychodu w takich godzinach. Eksport zawsze wymaga prawdziwej ceny.",
-          "dhw_boosts": "Jedno podbicie na wpis, oddzielone ';': 'HH:00-HH:00 cel potem [peak]'. Raz w oknie zasobnik jest grzany do celu, potem trzymana jest temperatura 'potem'. Temperatura to liczba albo nazwa nastawy: night, keep, morning, afternoon (encje Prelumo 'CWU …'). 'peak' = tylko w dni robocze (drogie strefy). Przykład: 03:00-07:00 morning keep; 13:00-16:00 afternoon keep peak",
-          "dhw_steps": "Ustawiane przy włączonym 'Harmonogram CWU': wpisy 'HH:MM temperatura [peak]' oddzielone ';'. Temperatura to liczba albo nazwa nastawy (night, keep, morning, afternoon). Pomijane, gdy trwa podbicie. Przykład: 23:30 night",
+          "dhw_boosts": "Jedno podbicie na wpis, oddzielone ';': 'HH:00-HH:00 cel potem [peak]'. Raz w oknie zasobnik jest grzany do celu, potem trzymana jest temperatura 'potem'. Temperatura to liczba albo nazwa nastawy: night, keep, morning, afternoon, evening (encje Prelumo 'CWU …'). Podbicie do 'evening' działa tylko przy włączonym przełączniku 'CWU podbicie wieczorne'. 'peak' = tylko w dni robocze (drogie strefy). Przykład: 03:00-07:00 morning keep; 13:00-16:00 afternoon keep peak",
+          "dhw_steps": "Ustawiane przy włączonym 'Harmonogram CWU': wpisy 'HH:MM temperatura [peak]' oddzielone ';'. Temperatura to liczba albo nazwa nastawy (night, keep, morning, afternoon, evening). Pomijane, gdy trwa podbicie. Przykład: 23:30 night",
           "flex_loads": "Urządzenia uruchamiane raz na dobę w najtańszym czasie, po jednym w wierszu albo po ';': 'nazwa HH:00-HH:00 kWh kW [encja] [peak]'. Przykład: zmywarka 22:00-06:00 1.2 2.0 switch.zmywarka. Przy włączonym przełączniku „Sterowanie odbiornikami” encja jest włączana na czas pracy i wysyłane są zdarzenia prelumo_load_start / prelumo_load_end.",
           "clock_sync": "Prelumo ustawia zegar falownika na czas Home Assistant, gdy odjedzie o więcej niż podaną liczbę sekund (także o godzinę po zmianie czasu), najwyżej raz na 10 minut. Wymaga akcji „ustaw_zegar” w firmware ESPHome.",
           "clock_sync_seconds": "Falownik przełącza sloty harmonogramu według swojego zegara, więc sloty przesuwają się najwyżej o tyle, zanim Prelumo go poprawi."
@@ -179,8 +179,8 @@
       "invalid_plan": "Plan awaryjny jest niepoprawny (6 slotów, kolejność w kółko)",
       "invalid_soc_range": "Min SoC musi być mniejszy niż max SoC",
       "invalid_safe_soc": "Bezpieczny poziom musi być między min SoC a max SoC",
-      "invalid_dhw_boosts": "Wpisy 'HH:00-HH:00 cel potem [peak]' oddzielone ';' (pełne godziny; temperatura to liczba albo night/keep/morning/afternoon; 10 ≤ potem ≤ cel ≤ 70).",
-      "invalid_dhw_steps": "Wpisy 'HH:MM temperatura [peak]' oddzielone ';' (temperatura to liczba albo night/keep/morning/afternoon, 10-70; jeden wpis na godzinę).",
+      "invalid_dhw_boosts": "Wpisy 'HH:00-HH:00 cel potem [peak]' oddzielone ';' (pełne godziny; temperatura to liczba albo night/keep/morning/afternoon/evening; 10 ≤ potem ≤ cel ≤ 70).",
+      "invalid_dhw_steps": "Wpisy 'HH:MM temperatura [peak]' oddzielone ';' (temperatura to liczba albo night/keep/morning/afternoon/evening, 10-70; jeden wpis na godzinę).",
       "invalid_flex_loads": "Wpisy 'nazwa HH:00-HH:00 kWh kW [encja] [peak]' (pełne godziny, unikalne nazwy)."
     }
   },
@@ -301,6 +301,9 @@
       "dhw_schedule": {
         "name": "Harmonogram CWU"
       },
+      "dhw_evening": {
+        "name": "CWU podbicie wieczorne"
+      },
       "load_control": {
         "name": "Sterowanie odbiornikami"
       }
@@ -328,6 +331,9 @@
       },
       "dhw_afternoon": {
         "name": "CWU podbicie popołudniowe"
+      },
+      "dhw_evening": {
+        "name": "CWU podbicie wieczorne"
       }
     },
     "button": {

@@ -21,7 +21,7 @@ Brak podbić CWU w horyzoncie planu (albo CWU nie jest skonfigurowane: ⋮ → Z
 Dodatkowy koszt startu o innej godzinie (zł). Zasobnik {{ state_attr('${S}','temperature') }} °C · {{ state_attr('${S}','kwh_per_degree') }} kWh/°C{{ '' if state_attr('${S}','learned') else ' (wartość domyślna, jeszcze nie wyuczona)' }} · {{ state_attr('${S}','heating_power_kw') }} kW przy grzaniu CWU
 {%- endif -%}`;
 
-const dhwDay = (S) => `{%- set nm = {'night':'noc','keep':'utrzymanie','morning':'podbicie poranne','afternoon':'podbicie popołudniowe'} -%}
+const dhwDay = (S) => `{%- set nm = {'night':'noc','keep':'utrzymanie','morning':'podbicie poranne','afternoon':'podbicie popołudniowe','evening':'podbicie wieczorne'} -%}
 {%- macro hm(t) -%}{{ as_timestamp(t) | timestamp_custom('%a %H:%M') if t else '–' }}{%- endmacro -%}
 {%- macro tp(v, n) -%}**{{ '%g' % v }} °C**{{ (' (' ~ nm.get(n, n) ~ ')') if n else '' }}{%- endmacro -%}
 {%- set ctl = state_attr('${S}','control') -%}
@@ -54,7 +54,7 @@ Brak wpisów — ustaw je w ⋮ → Konfiguruj: „Podbicia CWU” i „CWU o st
 
 {{ ('Ostatnio ustawione: ' ~ tp(a.value, a.name) ~ ' · ') if a else '' }}{{ state_attr('${S}','last_action') or '' }}
 
-Okna podbić i stałe godziny: ⋮ → Konfiguruj → „Podbicia CWU”, „CWU o stałych godzinach” (zamiast liczby wpisz nazwę nastawy: \`night\`, \`keep\`, \`morning\`, \`afternoon\`).`;
+Okna podbić i stałe godziny: ⋮ → Konfiguruj → „Podbicia CWU”, „CWU o stałych godzinach” (zamiast liczby wpisz nazwę nastawy: \`night\`, \`keep\`, \`morning\`, \`afternoon\`, \`evening\`; podbicie do \`evening\` działa przy włączonym „Podbicie wieczorne”).`;
 
 const loadsTable = (S) => `{%- set ls = state_attr('${S}','loads') or [] -%}
 {%- macro hm(t) -%}{{ as_timestamp(t) | timestamp_custom('%a %H:%M') if t else '–' }}{%- endmacro -%}
@@ -260,9 +260,11 @@ function dhwView(E, D) {
           { type: "heading", heading: "Nastawy temperatur", icon: "mdi:thermometer-lines" },
           num(E.dhw_night, "Noc"), num(E.dhw_keep, "Utrzymanie"),
           num(E.dhw_morning, "Podbicie poranne"), num(E.dhw_afternoon, "Podbicie popołudniowe"),
+          num(E.dhw_evening, "Podbicie wieczorne"),
           md("Zmiana nastawy, która właśnie obowiązuje, od razu trafia do pompy (chyba że temperaturę zmieniono ręcznie)."),
           { type: "heading", heading: "Sterowanie", icon: "mdi:tune" },
           tile(E.dhw_schedule, "Harmonogram CWU"), tile(E.dhw_control, "Optymalny start podbić"),
+          tile(E.dhw_evening, "Podbicie wieczorne", 12),
           ...now,
           tile(E.dhw_plan, "Najtańszy start podbicia", 12),
         ],

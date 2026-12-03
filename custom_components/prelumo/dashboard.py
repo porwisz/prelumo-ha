@@ -36,7 +36,7 @@ _KEYS = [
     ("select", "strategy"), ("switch", "auto_mode"), ("switch", "shadow_mode"),
     ("switch", "grid_arbitrage"), ("switch", "safe_level"), ("switch", "sell_load_guard"), ("switch", "dhw_control"),
     ("switch", "dhw_schedule"), ("number", "dhw_night"), ("number", "dhw_keep"), ("number", "dhw_morning"),
-    ("number", "dhw_afternoon"),
+    ("number", "dhw_afternoon"), ("number", "dhw_evening"), ("switch", "dhw_evening"),
     ("binary_sensor", "fallback_active"),
     ("binary_sensor", "full_charge_due"), ("binary_sensor", "grid_outage"),
     ("binary_sensor", "alert_charge"),

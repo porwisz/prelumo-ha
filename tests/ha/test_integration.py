@@ -651,6 +651,48 @@ async def test_hot_water_setpoints_fixed_steps_and_boosts_without_the_plan(
     assert sets == [52.0, 53.0, 40.0, 30.0, 30.0]
 
 
+async def test_evening_hot_water_boost_runs_only_with_its_switch(hass: HomeAssistant, recorder_mock) -> None:
+    """A boost to the 'evening' setpoint is planned and started only with its switch on; switched
+    off while it runs, the tank is set back to the temperature to keep."""
+    _seed(hass)
+    hass.states.async_set("climate.tank", "auto", {"current_temperature": 38.0, "temperature": 40})
+    sets: list[float] = []
+
+    async def _set_temperature(call: ServiceCall) -> None:
+        sets.append(call.data["temperature"])
+
+    hass.services.async_register("climate", "set_temperature", _set_temperature)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, data={
+        "inverter_prefix": "deye_falownik", "write_action": "esphome.deye_modbus_zapisz_harmonogram",
+        "mode_select": "select.deye_falownik_ust_tryb_pracy", "mode_export_first": "Export First",
+        "mode_zero_export": "Zero Export To CT",
+        "rce_today": "sensor.rce_pse_price", "solcast_today": "sensor.solcast_pv_forecast_prognoza_na_dzisiaj",
+        "outage_entity": DEFAULTS["outage_entity"], "outage_threshold": 180.0, "dhw_climate": "climate.tank",
+    }, options={**OPTION_DEFAULTS, "dhw_boosts": "03:00-07:00 morning keep; 18:00-20:00 evening keep", "dhw_steps": ""})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    coord = entry.runtime_data
+    dhw = coord.dhw
+    assert hass.states.get("switch.prelumo_dhw_evening").state == "on"
+    assert float(hass.states.get("number.prelumo_dhw_evening").state) == 45
+    assert [b.key for b in dhw.boosts()] == ["03-07", "18-20"]
+    coord.dhw_control = False  # boosts in the window's last hour
+    dhw.plan, dhw.done, dhw.running = [], {}, {}
+    day = dt_util.now().replace(minute=0, second=0, microsecond=0)
+    await dhw.control(day.replace(hour=19, minute=1))
+    assert sets == [45.0] and "18-20" in dhw.running
+    await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.prelumo_dhw_evening"}, blocking=True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert [b.key for b in dhw.boosts()] == ["03-07"] and dhw.configured
+    await dhw.control(day.replace(hour=19, minute=2))
+    assert sets == [45.0, 40.0] and not dhw.running
+    dhw.done.clear()
+    await dhw.control(day.replace(hour=19, minute=30))
+    assert sets == [45.0, 40.0]  # off: not started again
+    assert all(b["window"] != "18:00-20:00" for b in dhw.plan)
+
+
 async def test_flexible_load_is_planned_started_and_stopped(hass: HomeAssistant, recorder_mock) -> None:
     """An optional load: reported while the switch is off, counted in the plan and run (entity on,
     start event, entity off, end event) with the switch on."""

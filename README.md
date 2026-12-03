@@ -164,12 +164,15 @@ sieci po cenie RCE. Prelumo traktuje podbicie CWU jak ładunek, który można pr
 
 - **Konfiguracja**: ⋮ → Zmień konfigurację → „CWU (encja climate zasobnika)” i „Temperatura zasobnika
   CWU”; w opcjach **Podbicia CWU**: `HH:00-HH:00 cel potem [peak]`, kolejne po `;`
-  (domyślnie `03:00-07:00 morning keep; 13:00-16:00 afternoon keep peak` — `peak` = tylko w dni
+  (domyślnie `03:00-07:00 morning keep; 13:00-16:00 afternoon keep peak; 18:00-20:00 evening keep` — `peak` = tylko w dni
   robocze).
 - **Nastawy CWU** — temperatury mają nazwy i są encjami, więc zmienia się je w jednym miejscu:
   `number.prelumo_dhw_night` (noc, 30 °C), `…_keep` (utrzymanie, 40), `…_morning` (podbicie
-  poranne, 48), `…_afternoon` (podbicie popołudniowe, 50). W podbiciach i stałych godzinach zamiast
-  liczby wpisuje się nazwę (`night`, `keep`, `morning`, `afternoon`); liczby nadal działają. Zmiana
+  poranne, 48), `…_afternoon` (podbicie popołudniowe, 50), `…_evening` (podbicie wieczorne, 45 —
+  przed wieczornym prysznicem; podbicie do `evening` działa tylko przy włączonym
+  `switch.prelumo_dhw_evening` „CWU podbicie wieczorne”, domyślnie wł.; wyłączenie w trakcie
+  wraca do temperatury „potem”). W podbiciach i stałych godzinach zamiast
+  liczby wpisuje się nazwę (`night`, `keep`, `morning`, `afternoon`, `evening`); liczby nadal działają. Zmiana
   nastawy, która właśnie obowiązuje, jest od razu wysyłana do pompy (chyba że temperaturę zmieniono
   w międzyczasie ręcznie).
 - **CWU o stałych godzinach** (opcja): `HH:MM temperatura [peak]`, kolejne po `;` (domyślnie

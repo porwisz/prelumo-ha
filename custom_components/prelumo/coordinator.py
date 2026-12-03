@@ -216,6 +216,7 @@ class PrelumoCoordinator(DataUpdateCoordinator[PrelumoData]):
         # Prelumo sets the hot water temperatures at all (fixed steps; boosts at the window's last
         # hour when dhw_control is off). Switch, on by default; None until restored.
         self.dhw_schedule: bool | None = None
+        self.dhw_evening: bool | None = None  # the evening boost (setpoint 'evening') runs
         self.load_meter = LoadMeter()  # house draw without the EV, last minutes
         self.grid_energy: bool | None = None  # battery holds energy bought from the grid
         self.grid_charge_hour: datetime | None = None  # clock hour the battery last charged from the grid

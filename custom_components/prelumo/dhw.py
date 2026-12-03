@@ -74,10 +74,14 @@ class DhwManager:
 
     @property
     def configured(self) -> bool:
-        return self.climate is not None and bool(self.boosts())
+        return self.climate is not None and bool(self.boosts(all_=True))
 
-    def boosts(self) -> list[dhw.DhwBoost]:
-        return self._parse(OPT_DHW_BOOSTS, dhw.parse_boosts)
+    def boosts(self, all_: bool = False) -> list[dhw.DhwBoost]:
+        """The boosts; one heating to the optional setpoint only with its switch on (``all_``: every one)."""
+        out = self._parse(OPT_DHW_BOOSTS, dhw.parse_boosts)
+        if all_ or self.coord.dhw_evening:
+            return out
+        return [b for b in out if b.target_name != dhw.OPTIONAL_SETPOINT]
 
     def steps(self) -> list[dhw.DhwStep]:
         return self._parse(OPT_DHW_STEPS, dhw.parse_steps)
@@ -160,7 +164,7 @@ class DhwManager:
             _LOGGER.debug("Hot water history lookup failed: %s", err)
             return
         self.events = dhw.merge_events(self.events, dhw.heating_events(temp, power), now)
-        boosts = self.boosts()
+        boosts = self.boosts(all_=True)
         if not self.controlled():  # once Prelumo starts them, "usual" stays what it was before
             for b in boosts:
                 hour = dhw.usual_start(self.runs, b)
@@ -284,6 +288,13 @@ class DhwManager:
             return
         planned = self.controlled()
         temp = self.temperature()
+        keys = {b.key for b in self.boosts()}
+        for key, run in list(self.running.items()):  # a boost switched off (or removed) meanwhile
+            if key not in keys and await self._set(run.get("after", self.setpoints["keep"]),
+                                                   f"{key}: off, keep {run.get('after', self.setpoints['keep']):g}",
+                                                   run.get("after_name", "keep")):
+                del self.running[key]
+                self.coord.save()
         for b in self.boosts():
             day = self.window_day(b, now).isoformat()
             run = self.running.get(b.key)
@@ -306,7 +317,8 @@ class DhwManager:
             else:  # no plan for this window: do not leave the house without hot water
                 due = not b.covers((now + timedelta(hours=1)).hour)
             if due and await self._set(b.target, f"{b.key}: start, heat to {b.target:g}", b.target_name):
-                self.running[b.key] = {"start": now.isoformat(), "day": day}
+                self.running[b.key] = {"start": now.isoformat(), "day": day, "after": b.after,
+                                       "after_name": b.after_name}
                 self.coord.save()
 
     async def _steps(self, now: datetime) -> None:

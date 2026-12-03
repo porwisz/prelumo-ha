@@ -171,8 +171,9 @@ OPTION_DEFAULTS: Final = {
     OPT_PV_LOW: True,
     # hot water boosts: 'HH:00-HH:00 target after [peak]' - heat the tank to target once inside
     # the window, then keep `after`; 'peak' = only on days with expensive zones. A temperature is
-    # a number or a setpoint name (number.prelumo_dhw_<name>: night, keep, morning, afternoon)
-    OPT_DHW_BOOSTS: "03:00-07:00 morning keep; 13:00-16:00 afternoon keep peak",
+    # a number or a setpoint name (number.prelumo_dhw_<name>: night, keep, morning, afternoon,
+    # evening - a boost to 'evening' runs only with switch.prelumo_dhw_evening on)
+    OPT_DHW_BOOSTS: "03:00-07:00 morning keep; 13:00-16:00 afternoon keep peak; 18:00-20:00 evening keep",
     # hot water at fixed times: 'HH:MM temperature [peak]' (run with the hot water schedule switch)
     OPT_DHW_STEPS: "23:30 night",
     # devices run once a day at the cheapest time: 'name HH:00-HH:00 kWh kW [entity_id] [peak]'

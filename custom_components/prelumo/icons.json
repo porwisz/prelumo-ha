@@ -91,6 +91,9 @@
       "dhw_schedule": {
         "default": "mdi:calendar-clock"
       },
+      "dhw_evening": {
+        "default": "mdi:shower-head"
+      },
       "load_control": {
         "default": "mdi:power-plug-outline"
       }
@@ -107,6 +110,9 @@
       },
       "dhw_afternoon": {
         "default": "mdi:weather-sunny"
+      },
+      "dhw_evening": {
+        "default": "mdi:shower"
       }
     }
   },
