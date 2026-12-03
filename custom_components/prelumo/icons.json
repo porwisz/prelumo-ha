@@ -88,8 +88,25 @@
       "dhw_control": {
         "default": "mdi:water-boiler-auto"
       },
+      "dhw_schedule": {
+        "default": "mdi:calendar-clock"
+      },
       "load_control": {
         "default": "mdi:power-plug-outline"
+      }
+    },
+    "number": {
+      "dhw_night": {
+        "default": "mdi:weather-night"
+      },
+      "dhw_keep": {
+        "default": "mdi:water-thermometer"
+      },
+      "dhw_morning": {
+        "default": "mdi:weather-sunset-up"
+      },
+      "dhw_afternoon": {
+        "default": "mdi:weather-sunny"
       }
     }
   },

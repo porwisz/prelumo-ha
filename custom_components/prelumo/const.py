@@ -114,6 +114,7 @@ OPT_ALERT_LEAD: Final = "alert_lead_hours"
 OPT_RCE_ESTIMATE: Final = "rce_estimate_share"
 OPT_PV_LOW: Final = "pv_pessimistic"
 OPT_DHW_BOOSTS: Final = "dhw_boosts"
+OPT_DHW_STEPS: Final = "dhw_steps"
 OPT_FLEX_LOADS: Final = "flex_loads"
 OPT_CLOCK_SYNC: Final = "clock_sync"
 OPT_CLOCK_SYNC_SECONDS: Final = "clock_sync_seconds"
@@ -169,8 +170,11 @@ OPTION_DEFAULTS: Final = {
     # house reserve counts on Solcast's pessimistic forecast (pv_estimate10) when it is there
     OPT_PV_LOW: True,
     # hot water boosts: 'HH:00-HH:00 target after [peak]' - heat the tank to target once inside
-    # the window, then keep `after`; 'peak' = only on days with expensive zones
-    OPT_DHW_BOOSTS: "03:00-07:00 50 40; 13:00-16:00 53 40 peak",
+    # the window, then keep `after`; 'peak' = only on days with expensive zones. A temperature is
+    # a number or a setpoint name (number.prelumo_dhw_<name>: night, keep, morning, afternoon)
+    OPT_DHW_BOOSTS: "03:00-07:00 morning keep; 13:00-16:00 afternoon keep peak",
+    # hot water at fixed times: 'HH:MM temperature [peak]' (run with the hot water schedule switch)
+    OPT_DHW_STEPS: "23:30 night",
     # devices run once a day at the cheapest time: 'name HH:00-HH:00 kWh kW [entity_id] [peak]'
     OPT_FLEX_LOADS: "",
     OPT_CLOCK_SYNC: True,  # set the inverter clock to HA time when it drifts

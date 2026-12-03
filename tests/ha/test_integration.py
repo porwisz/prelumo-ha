@@ -545,8 +545,8 @@ async def test_hot_water_boost_is_started_at_the_planned_hour_and_ended(hass: Ho
     assert sets == [53.0, 40.0] and not dhw.running and dhw.done == {"13-16": start.date().isoformat()}
     await dhw.control(start + timedelta(minutes=41))
     assert sets == [53.0, 40.0]
-    # switch off: nothing is touched
-    coord.dhw_control = False
+    # schedule switch off: nothing is touched
+    coord.dhw_schedule = False
     dhw.done.clear()
     await dhw.control(start + timedelta(minutes=42))
     assert sets == [53.0, 40.0]
@@ -585,6 +585,70 @@ async def test_hot_water_boost_ends_with_the_window_and_starts_late_without_a_pl
     assert sets == [53.0]  # the tank (41 deg C) is not hot yet
     await dhw.control(day.replace(hour=16, minute=0))
     assert sets == [53.0, 40.0] and dhw.done["13-16"] == day.date().isoformat()
+
+
+async def test_hot_water_setpoints_fixed_steps_and_boosts_without_the_plan(
+    hass: HomeAssistant, recorder_mock
+) -> None:
+    """Setpoint entities feed the boosts and the fixed steps; a setpoint changed while in force is
+    set again; with the control switch off the boost still runs, in the window's last hour."""
+    _seed(hass)
+    hass.states.async_set("climate.tank", "auto", {"current_temperature": 41.0, "temperature": 40})
+    sets: list[float] = []
+
+    async def _set_temperature(call: ServiceCall) -> None:
+        sets.append(call.data["temperature"])
+        hass.states.async_set("climate.tank", "auto", {"current_temperature": 41.0,
+                                                       "temperature": call.data["temperature"]})
+
+    hass.services.async_register("climate", "set_temperature", _set_temperature)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, data={
+        "inverter_prefix": "deye_falownik", "write_action": "esphome.deye_modbus_zapisz_harmonogram",
+        "mode_select": "select.deye_falownik_ust_tryb_pracy", "mode_export_first": "Export First",
+        "mode_zero_export": "Zero Export To CT",
+        "rce_today": "sensor.rce_pse_price", "solcast_today": "sensor.solcast_pv_forecast_prognoza_na_dzisiaj",
+        "outage_entity": DEFAULTS["outage_entity"], "outage_threshold": 180.0, "dhw_climate": "climate.tank",
+    }, options={**OPTION_DEFAULTS, "dhw_boosts": "13:00-16:00 afternoon keep", "dhw_steps": "23:30 night"})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    coord = entry.runtime_data
+    dhw = coord.dhw
+    for name, value in (("night", 30), ("keep", 40), ("morning", 48), ("afternoon", 50)):
+        assert float(hass.states.get(f"number.prelumo_dhw_{name}").state) == value
+    assert hass.states.get("switch.prelumo_dhw_schedule").state == "on"
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.prelumo_dhw_afternoon",
+                                                           "value": 52}, blocking=True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert dhw.boosts()[0].target == 52 and sets == []  # not in force: nothing set
+    # control off, schedule on: the boost waits for the window's last hour, with the setpoint
+    coord.dhw_control = False
+    dhw.plan, dhw.done, dhw.running = [], {}, {}
+    day = dt_util.now().replace(minute=0, second=0, microsecond=0)
+    await dhw.control(day.replace(hour=13, minute=5))
+    assert sets == []
+    await dhw.control(day.replace(hour=15, minute=1))
+    assert sets == [52.0] and dhw.active == {"name": "afternoon", "value": 52.0}
+    # the setpoint changed while the boost runs: the new target is set
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.prelumo_dhw_afternoon",
+                                                           "value": 53}, blocking=True)
+    assert sets == [52.0, 53.0] and dhw.boosts()[0].target == 53
+    await dhw.control(day.replace(hour=16, minute=0))
+    assert sets == [52.0, 53.0, 40.0]
+    # the fixed step: once, at its time (and not after HA was down for longer than 30 min)
+    await dhw.control(day.replace(hour=23, minute=29))
+    assert sets == [52.0, 53.0, 40.0]
+    await dhw.control(day.replace(hour=23, minute=30, second=20))
+    await dhw.control(day.replace(hour=23, minute=31))
+    assert sets == [52.0, 53.0, 40.0, 30.0] and dhw.steps_done == {"23:30": day.date().isoformat()}
+    dhw.steps_done.clear()
+    await dhw.control(day.replace(hour=23, minute=59, second=59))
+    assert sets == [52.0, 53.0, 40.0, 30.0, 30.0]  # within 30 min: still set
+    # changed by hand: a setpoint change no longer overrides it
+    hass.states.async_set("climate.tank", "auto", {"current_temperature": 41.0, "temperature": 35})
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.prelumo_dhw_night",
+                                                           "value": 32}, blocking=True)
+    assert sets == [52.0, 53.0, 40.0, 30.0, 30.0]
 
 
 async def test_flexible_load_is_planned_started_and_stopped(hass: HomeAssistant, recorder_mock) -> None:

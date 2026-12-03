@@ -1,4 +1,4 @@
-"""Switches: automatic control, shadow mode, grid arbitrage, safe level, sell guard (all restored)."""
+"""Switches: automatic control, shadow mode, grid arbitrage, safe level, sell guard, hot water (all restored)."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ SWITCHES = {
     "safe_level": ("safe_level", False, True),
     "sell_load_guard": ("sell_load_guard", False, True),
     "dhw_control": ("dhw_control", True, True),
+    "dhw_schedule": ("dhw_schedule", True, False),
     "load_control": ("load_control", False, True),
 }
 

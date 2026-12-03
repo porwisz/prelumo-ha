@@ -1,10 +1,17 @@
 """Hot water boosts as flexible loads: learning from the recorder, the loads for the planner,
 what the plan says about them, and starting them.
 
-With the hot water switch off Prelumo only watches: the boosts run when the user's own
-automations start them (``usual`` hour) and the best hour and its saving are reported. With it on
-Prelumo sets the tank's target temperature at the hour the plan chose and the temperature to keep
-afterwards when the tank is hot or the window ends."""
+The temperatures are named setpoints (number entities: night, keep, morning, afternoon) that the
+boosts and the fixed steps refer to, so each is changed in one place.
+
+Two switches:
+- hot water schedule (``dhw_schedule``): Prelumo sets the tank temperatures at all - the fixed
+  steps ('23:30 night') and the boosts. Off: Prelumo only watches; the boosts run when the
+  user's own automations start them (``usual`` hour), the best hour and its saving are reported.
+- hot water control (``dhw_control``): the boosts start at the hour the plan chose. Off (with the
+  schedule on): they start in the window's last hour.
+A boost sets the target at its start and the temperature to keep when the tank is hot or the
+window ends."""
 
 from __future__ import annotations
 
@@ -15,7 +22,14 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_DHW_CLIMATE, CONF_DHW_TEMP, CONF_HP_POWER, OPT_DHW_BOOSTS, OPTION_DEFAULTS
+from .const import (
+    CONF_DHW_CLIMATE,
+    CONF_DHW_TEMP,
+    CONF_HP_POWER,
+    OPT_DHW_BOOSTS,
+    OPT_DHW_STEPS,
+    OPTION_DEFAULTS,
+)
 from .core import dhw
 from .core.flex import FlexLoad, Placement, window_starts
 from .ha_io import inputs as io
@@ -30,6 +44,7 @@ NEAR = timedelta(hours=3)  # a boost this close starts from the temperature the 
 DONE_MARGIN = 1.0  # deg C below the target: the boost is done (not planned again that day)
 REACHED = 0.3  # deg C below the target: a running boost is ended
 KEEP_DONE = timedelta(days=3)
+STEP_LATE = timedelta(minutes=30)  # a fixed step missed by longer (HA was down) is skipped
 
 
 class DhwManager:
@@ -43,6 +58,12 @@ class DhwManager:
         self.plan: list[dict[str, Any]] = []  # the last plan, for the sensor
         self.running: dict[str, dict[str, str]] = {}  # boost key -> {start, day} of a boost Prelumo started
         self.last_action: str | None = None
+        self.setpoints: dict[str, float] = dict(dhw.SETPOINTS)  # restored by the number entities
+        self.steps_done: dict[str, str] = {}  # fixed step key -> day (ISO) it was set
+        # the last temperature Prelumo set and the setpoint it came from: a setpoint changed while
+        # it is in force is set again (unless the target was changed by hand meanwhile)
+        self.active: dict[str, Any] | None = None
+        self.error: str | None = None  # the options' text that could not be read
         self._windows: dict[str, date] = {}  # boost key -> day of the window the plan is about
 
     # --- configuration ---------------------------------------------------
@@ -56,12 +77,24 @@ class DhwManager:
         return self.climate is not None and bool(self.boosts())
 
     def boosts(self) -> list[dhw.DhwBoost]:
-        text = self.coord.opt.get(OPT_DHW_BOOSTS, OPTION_DEFAULTS[OPT_DHW_BOOSTS])
+        return self._parse(OPT_DHW_BOOSTS, dhw.parse_boosts)
+
+    def steps(self) -> list[dhw.DhwStep]:
+        return self._parse(OPT_DHW_STEPS, dhw.parse_steps)
+
+    def _parse(self, key: str, parse) -> list:
+        text = self.coord.opt.get(key, OPTION_DEFAULTS[key])
         try:
-            return dhw.parse_boosts(text)
-        except dhw.DhwError as err:
-            _LOGGER.warning("Hot water boosts not readable (%s): %s", text, err)
+            out = parse(text, self.setpoints)
+        except dhw.DhwError as err:  # e.g. 'keep' set above 'morning'
+            msg = f"{key}: {err}"
+            if self.error != msg:
+                _LOGGER.warning("Hot water %s not readable (%s): %s", key, text, err)
+            self.error = msg
             return []
+        if self.error and self.error.startswith(f"{key}:"):
+            self.error = None
+        return out
 
     def temperature(self) -> float | None:
         """Tank temperature: the sensor, else the climate entity's current temperature."""
@@ -88,8 +121,27 @@ class DhwManager:
         return dhw.power_kw(self.events) or dhw.DEFAULT_POWER_KW
 
     def controlled(self) -> bool:
-        """Does Prelumo start the boosts itself?"""
+        """Does Prelumo start the boosts at the hour the plan chose?"""
         return bool(self.coord.dhw_control) and self.configured
+
+    def scheduled(self) -> bool:
+        """Does Prelumo set the hot water temperatures (fixed steps, boosts)?"""
+        return bool(self.coord.dhw_schedule) and self.climate is not None
+
+    async def set_setpoint(self, name: str, value: float) -> None:
+        """A setpoint changed: in force now (and not changed by hand since) - set it again."""
+        self.setpoints[name] = float(value)
+        a = self.active
+        if a is not None and a.get("name") == name and self.scheduled() and a["value"] != value:
+            st = self.coord.hass.states.get(self.climate)
+            try:
+                target = float(st.attributes.get("temperature"))
+            except (AttributeError, TypeError, ValueError):
+                target = None
+            if target is not None and abs(target - a["value"]) < 0.05:
+                await self._set(float(value), f"{name}: changed, set {value:g}", name)
+        self.coord.save()
+        self.coord.hass.async_create_task(self.coord.async_replan())
 
     # --- learning ----------------------------------------------------------
     async def learn(self, now: datetime) -> None:
@@ -216,14 +268,20 @@ class DhwManager:
         return changed
 
     async def control(self, now: datetime) -> None:
-        """Start the boosts at the hour the plan chose and end them (switch on, grid present).
+        """Fixed steps, then the boosts: started at the hour the plan chose (or in the window's
+        last hour) and ended (schedule switch on, grid present).
 
         The target is set once, at the start - a temperature changed by hand meanwhile is left
-        alone. Without a plan for today's window the boost starts in the window's last hour.
+        alone. Without a plan for today's window, or with the control switch off, the boost
+        starts in the window's last hour.
         """
-        if not self.controlled():
+        if not self.scheduled():
             self.running = {}
             return
+        await self._steps(now)
+        if not self.configured:
+            return
+        planned = self.controlled()
         temp = self.temperature()
         for b in self.boosts():
             day = self.window_day(b, now).isoformat()
@@ -233,7 +291,7 @@ class DhwManager:
             if run is not None:
                 hot = temp is not None and temp >= b.target - REACHED
                 if hot or not inside or run["day"] != day:
-                    if await self._set(b.after, f"{b.key}: end, keep {b.after:g}"):
+                    if await self._set(b.after, f"{b.key}: end, keep {b.after:g}", b.after_name):
                         del self.running[b.key]
                         self.done[b.key] = run["day"]
                         self.coord.save()
@@ -242,15 +300,29 @@ class DhwManager:
                 continue
             entry = next((p for p in self.plan if p["window"] == f"{b.start:02d}:00-{b.end:02d}:00"
                           and p["day"] == day), None)
-            if entry is not None and entry["best_start"]:
+            if planned and entry is not None and entry["best_start"]:
                 due = now >= datetime.fromisoformat(entry["best_start"])
             else:  # no plan for this window: do not leave the house without hot water
                 due = not b.covers((now + timedelta(hours=1)).hour)
-            if due and await self._set(b.target, f"{b.key}: start, heat to {b.target:g}"):
+            if due and await self._set(b.target, f"{b.key}: start, heat to {b.target:g}", b.target_name):
                 self.running[b.key] = {"start": now.isoformat(), "day": day}
                 self.coord.save()
 
-    async def _set(self, temperature: float, what: str) -> bool:
+    async def _steps(self, now: datetime) -> None:
+        """Set the fixed steps whose time has come today (not while a boost runs: it ends itself)."""
+        today = now.date()
+        for st in self.steps():
+            at = now.replace(hour=st.hour, minute=st.minute, second=0, microsecond=0)
+            if not at <= now < at + STEP_LATE or self.steps_done.get(st.key) == today.isoformat():
+                continue
+            if st.peak_only and not self.coord.tariff().peak_day(today):
+                continue
+            self.steps_done[st.key] = today.isoformat()
+            if not self.running:
+                await self._set(st.target, f"{st.key}: set {st.target:g}", st.name)
+            self.coord.save()
+
+    async def _set(self, temperature: float, what: str, name: str | None = None) -> bool:
         try:
             await self.coord.hass.services.async_call(
                 "climate", "set_temperature", {"entity_id": self.climate, "temperature": temperature},
@@ -261,13 +333,15 @@ class DhwManager:
             self.last_action = f"{what} - failed: {err}"
             return False
         _LOGGER.info("Hot water %s", what)
+        self.active = {"name": name, "value": temperature}
         self.last_action = f"{dt_util.now():%Y-%m-%d %H:%M} {what}"
         return True
 
     # --- storage / state -------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
         return {"events": self.events, "done": self.done, "choice": self.choice, "usual": self.usual,
-                "running": self.running, "last_action": self.last_action}
+                "running": self.running, "last_action": self.last_action, "steps_done": self.steps_done,
+                "active": self.active}
 
     def load(self, data: dict[str, Any] | None) -> None:
         data = data or {}
@@ -278,11 +352,19 @@ class DhwManager:
         self.usual = {k: int(v) for k, v in (data.get("usual") or {}).items()}
         self.running = dict(data.get("running") or {})
         self.last_action = data.get("last_action")
+        self.steps_done = dict(data.get("steps_done") or {})
+        self.active = data.get("active")
 
     def attrs(self) -> dict[str, Any]:
         return {
             "configured": self.configured,
             "control": self.controlled(),
+            "schedule": self.scheduled(),
+            "setpoints": self.setpoints,
+            "steps": [{"time": st.key, "target": st.target, "setpoint": st.name, "peak_only": st.peak_only}
+                      for st in self.steps()],
+            "active": self.active,
+            "error": self.error,
             "temperature": self.temperature(),
             "boosts": self.plan,
             "done": self.done,

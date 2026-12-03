@@ -52,6 +52,7 @@ from .const import (
     OPT_CLOCK_SYNC,
     OPT_CLOCK_SYNC_SECONDS,
     OPT_DHW_BOOSTS,
+    OPT_DHW_STEPS,
     OPT_EFFICIENCY,
     OPT_EV_CAPACITY,
     OPT_EV_CHARGER_KW,
@@ -94,7 +95,7 @@ from .const import (
     OPT_WEAR,
     OPTION_DEFAULTS,
 )
-from .core.dhw import DhwError, parse_boosts
+from .core.dhw import SETPOINTS, DhwError, parse_boosts, parse_steps
 from .core.flex import LoadError, parse_loads
 from .core.plan import PlanError
 from .core.planner import parse_fallback_plan
@@ -239,10 +240,17 @@ class PrelumoOptionsFlow(OptionsFlow):
                 parse_fallback_plan(user_input[OPT_FALLBACK_PLAN])
             except (PlanError, ValueError):
                 errors[OPT_FALLBACK_PLAN] = "invalid_plan"
+            runtime = getattr(self.config_entry, "runtime_data", None)
+            setpoints = runtime.dhw.setpoints if runtime is not None else SETPOINTS
             try:
-                parse_boosts(user_input[OPT_DHW_BOOSTS])
+                parse_boosts(user_input[OPT_DHW_BOOSTS], setpoints)
             except DhwError:
                 errors[OPT_DHW_BOOSTS] = "invalid_dhw_boosts"
+            user_input.setdefault(OPT_DHW_STEPS, "")  # a cleared field
+            try:
+                parse_steps(user_input[OPT_DHW_STEPS], setpoints)
+            except DhwError:
+                errors[OPT_DHW_STEPS] = "invalid_dhw_steps"
             user_input.setdefault(OPT_FLEX_LOADS, "")  # a cleared field
             try:
                 parse_loads(user_input[OPT_FLEX_LOADS])
@@ -300,6 +308,7 @@ class PrelumoOptionsFlow(OptionsFlow):
             req(OPT_EV_CHEAP_ONLY): selector.BooleanSelector(),
             req(OPT_HP_BASE_TEMP): _num(5, 25, 0.5, "°C"),
             req(OPT_DHW_BOOSTS): str,
+            vol.Optional(OPT_DHW_STEPS, description={"suggested_value": o[OPT_DHW_STEPS]}): str,
             vol.Optional(OPT_FLEX_LOADS, description={"suggested_value": o[OPT_FLEX_LOADS]}): selector.TextSelector(
                 selector.TextSelectorConfig(multiline=True)),
             req(OPT_HISTORY_WEEKS): _num(1, 26, 1),

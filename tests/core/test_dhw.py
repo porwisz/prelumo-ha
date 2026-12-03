@@ -5,12 +5,14 @@ import pytest
 from core.dhw import (
     DhwBoost,
     DhwError,
+    DhwStep,
     boost_kwh,
     heating_events,
     hourly_kwh,
     kwh_per_degree,
     merge_events,
     parse_boosts,
+    parse_steps,
     power_kw,
     residual_profile,
     usual_start,
@@ -40,6 +42,23 @@ def test_parse_boosts():
     for bad in ("13:30-16:00 53 40", "13:00-16:00 53", "13:00-16:00 40 53", "13:00-16:00 53 40 often", "x"):
         with pytest.raises(DhwError):
             parse_boosts(bad)
+
+
+def test_boosts_and_steps_take_setpoints_by_name():
+    sp = {"night": 30.0, "keep": 40.0, "morning": 48.5}
+    b = parse_boosts("03:00-07:00 morning keep; 13:00-16:00 53 Keep peak", sp)
+    assert b == [DhwBoost(3, 7, 48.5, 40, False, "morning", "keep"), DhwBoost(13, 16, 53, 40, True, None, "keep")]
+    assert parse_boosts("03:00-07:00 morning keep")[0].target == 48  # default setpoints
+    with pytest.raises(DhwError):  # unknown name
+        parse_boosts("03:00-07:00 evening keep", sp)
+    with pytest.raises(DhwError):  # keep set above the boost's target
+        parse_boosts("03:00-07:00 morning keep", {**sp, "keep": 50.0})
+    assert parse_steps("23:30 night; 07:00 41.5 peak", sp) == [
+        DhwStep(23, 30, 30.0, False, "night"), DhwStep(7, 0, 41.5, True, None)]
+    assert parse_steps("", sp) == [] and parse_steps("23:30 night")[0].key == "23:30"
+    for bad in ("23:30", "24:00 night", "23:30 night daily", "23:30 5", "23:30 night; 23:30 keep", "x y"):
+        with pytest.raises(DhwError):
+            parse_steps(bad, sp)
 
 
 def test_heating_events_measure_the_rise_and_its_energy():

@@ -164,7 +164,17 @@ sieci po cenie RCE. Prelumo traktuje podbicie CWU jak ładunek, który można pr
 
 - **Konfiguracja**: ⋮ → Zmień konfigurację → „CWU (encja climate zasobnika)” i „Temperatura zasobnika
   CWU”; w opcjach **Podbicia CWU**: `HH:00-HH:00 cel potem [peak]`, kolejne po `;`
-  (domyślnie `03:00-07:00 50 40; 13:00-16:00 53 40 peak` — `peak` = tylko w dni robocze).
+  (domyślnie `03:00-07:00 morning keep; 13:00-16:00 afternoon keep peak` — `peak` = tylko w dni
+  robocze).
+- **Nastawy CWU** — temperatury mają nazwy i są encjami, więc zmienia się je w jednym miejscu:
+  `number.prelumo_dhw_night` (noc, 30 °C), `…_keep` (utrzymanie, 40), `…_morning` (podbicie
+  poranne, 48), `…_afternoon` (podbicie popołudniowe, 50). W podbiciach i stałych godzinach zamiast
+  liczby wpisuje się nazwę (`night`, `keep`, `morning`, `afternoon`); liczby nadal działają. Zmiana
+  nastawy, która właśnie obowiązuje, jest od razu wysyłana do pompy (chyba że temperaturę zmieniono
+  w międzyczasie ręcznie).
+- **CWU o stałych godzinach** (opcja): `HH:MM temperatura [peak]`, kolejne po `;` (domyślnie
+  `23:30 night`). Ustawiane raz dziennie o tej godzinie (do 30 min później, np. po restarcie HA);
+  pomijane, gdy trwa podbicie — ono samo ustawi „potem” na końcu.
 - **Nauka** (z historii temperatury zasobnika i mocy pompy, 10 dni, potem pamiętane 45 dni): każdy
   wzrost temperatury zasobnika to jedno grzanie; z nich kWh/°C, moc pompy przy CWU, zwykła godzina
   i temperatura startu każdego podbicia oraz profil pozostałych dogrzań. Model ogrzewania uczy się
@@ -175,18 +185,20 @@ sieci po cenie RCE. Prelumo traktuje podbicie CWU jak ładunek, który można pr
 - **`sensor.prelumo_dhw_plan`** — stan: najtańszy start najbliższego podbicia; atrybut `boosts`:
   okno, energia, `best_start`, `usual_start` (kiedy podbicie zwykle startuje), `planned_start`
   (gdzie liczy je plan baterii), `saving_vs_usual`, `extra_cost_by_start`.
-- **`switch.prelumo_dhw_control`** (domyślnie wł.) — Prelumo samo uruchamia podbicia: w wybranej
-  godzinie ustawia na encji climate temperaturę docelową (raz — zmiana ręczna w trakcie nie jest
-  nadpisywana), a gdy zasobnik ją osiągnie albo okno się skończy, ustawia temperaturę „potem”.
-  Okno jest wtedy na ten dzień zrobione. Plan baterii liczy podbicie w wybranej godzinie. Bez planu
-  na dane okno (np. błąd planowania) podbicie startuje w ostatniej godzinie okna; przy awarii sieci
-  nie startuje. Przełącznik działa niezależnie od trybu cienia i „Sterowania automatycznego”
-  (te dotyczą falownika).
-- Przełącznik wyłączony = **tylko podgląd**: podbicia uruchamiają Twoje automatyzacje, plan baterii
-  liczy je w zwykłej godzinie, a sensor pokazuje, ile dałoby przesunięcie.
-- Własne automatyzacje ustawiające temperaturę w oknach podbić powinny mieć warunek
-  `{{ not is_state('switch.prelumo_dhw_control', 'on') }}` — wtedy działają tylko, gdy Prelumo
-  nie steruje.
+- **`switch.prelumo_dhw_schedule`** „Harmonogram CWU” (domyślnie wł.) — Prelumo w ogóle ustawia
+  temperatury CWU: stałe godziny i podbicia. Wyłączony = **tylko podgląd**: podbicia uruchamiają
+  Twoje automatyzacje, plan baterii liczy je w zwykłej godzinie, a sensor pokazuje, ile dałoby
+  przesunięcie.
+- **`switch.prelumo_dhw_control`** „Sterowanie CWU” (domyślnie wł.) — podbicie startuje w godzinie
+  wybranej przez plan: Prelumo ustawia na encji climate temperaturę docelową (raz — zmiana ręczna
+  w trakcie nie jest nadpisywana), a gdy zasobnik ją osiągnie albo okno się skończy, ustawia
+  temperaturę „potem”. Okno jest wtedy na ten dzień zrobione. Wyłączony (przy włączonym
+  harmonogramie) albo bez planu na dane okno — podbicie startuje w ostatniej godzinie okna. Przy
+  awarii sieci podbicia nie startują. Oba przełączniki działają niezależnie od trybu cienia
+  i „Sterowania automatycznego” (te dotyczą falownika).
+- Atrybuty `sensor.prelumo_dhw_plan` pokazują też `setpoints`, `steps`, `active` (ostatnio
+  ustawiona temperatura i jej nastawa) oraz `error`, gdy wpisu nie da się odczytać (np. „keep”
+  wyższe niż cel podbicia — takie podbicia są wtedy pomijane).
 
 ### Odbiorniki sterowane (opcjonalne)
 

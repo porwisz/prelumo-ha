@@ -32,6 +32,12 @@ class DhwError(ValueError):
     pass
 
 
+# Named hot water temperatures (deg C): set as number entities, used by the boosts and the fixed
+# steps by name, so a temperature is changed in one place. The values here are the defaults.
+SETPOINTS: dict[str, float] = {"night": 30.0, "keep": 40.0, "morning": 48.0, "afternoon": 50.0}
+SETPOINT_MIN, SETPOINT_MAX = 10.0, 60.0
+
+
 @dataclass(frozen=True)
 class DhwBoost:
     """Heat the tank to ``target`` once a day inside clock hours [start, end), then set ``after``."""
@@ -41,6 +47,8 @@ class DhwBoost:
     target: float
     after: float
     peak_only: bool = False  # only on days with an expensive afternoon zone to bridge
+    target_name: str | None = None  # the setpoint the target comes from (None: a number)
+    after_name: str | None = None
 
     @property
     def key(self) -> str:
@@ -56,17 +64,47 @@ class DhwBoost:
         return hour >= self.start or hour < self.end
 
 
-def parse_boosts(text: str) -> list[DhwBoost]:
-    """'HH:00-HH:00 TARGET AFTER [peak]; ...' - e.g. '03:00-07:00 50 40; 13:00-16:00 53 40 peak'."""
+@dataclass(frozen=True)
+class DhwStep:
+    """Set the tank to ``target`` every day at hour:minute (``peak_only``: on peak days only)."""
+
+    hour: int
+    minute: int
+    target: float
+    peak_only: bool = False
+    name: str | None = None  # the setpoint the target comes from (None: a number)
+
+    @property
+    def key(self) -> str:
+        return f"{self.hour:02d}:{self.minute:02d}"
+
+
+def _temp(token: str, setpoints: dict[str, float], part: str) -> tuple[float, str | None]:
+    """A number, or the name of a setpoint and its value."""
+    if token.lower() in setpoints:
+        return float(setpoints[token.lower()]), token.lower()
+    try:
+        return float(token), None
+    except ValueError as err:
+        raise DhwError(f"unknown temperature '{token}': {part}") from err
+
+
+def _parts(text: str) -> list[str]:
+    return [p for p in (p.strip() for p in text.replace("\n", ";").split(";")) if p]
+
+
+def parse_boosts(text: str, setpoints: dict[str, float] | None = None) -> list[DhwBoost]:
+    """'HH:00-HH:00 TARGET AFTER [peak]; ...' - e.g. '03:00-07:00 morning keep; 13:00-16:00 53 40 peak'.
+
+    TARGET and AFTER: a temperature or the name of a setpoint (``setpoints``, default SETPOINTS)."""
+    sp = SETPOINTS if setpoints is None else setpoints
     out = []
-    for part in (p.strip() for p in text.replace("\n", ";").split(";")):
-        if not part:
-            continue
+    for part in _parts(text):
         bits = part.replace(",", " ").split()
         try:
             a, b = bits[0].split("-")
             (h0, m0), (h1, m1) = ([int(x) for x in t.split(":")] for t in (a, b))
-            target, after = float(bits[1]), float(bits[2])
+            (target, tn), (after, an) = _temp(bits[1], sp, part), _temp(bits[2], sp, part)
         except (ValueError, IndexError) as err:
             raise DhwError(f"bad entry: {part}") from err
         flags = [f.lower() for f in bits[3:]]
@@ -74,7 +112,29 @@ def parse_boosts(text: str) -> list[DhwBoost]:
             raise DhwError(f"bad entry: {part}")
         if not (10 <= after <= target <= 70):
             raise DhwError(f"bad temperatures: {part}")
-        out.append(DhwBoost(h0, h1, target, after, "peak" in flags))
+        out.append(DhwBoost(h0, h1, target, after, "peak" in flags, tn, an))
+    return out
+
+
+def parse_steps(text: str, setpoints: dict[str, float] | None = None) -> list[DhwStep]:
+    """'HH:MM TARGET [peak]; ...' - e.g. '23:30 night; 07:00 keep'. TARGET as in parse_boosts."""
+    sp = SETPOINTS if setpoints is None else setpoints
+    out = []
+    for part in _parts(text):
+        bits = part.replace(",", " ").split()
+        try:
+            h, m = (int(x) for x in bits[0].split(":"))
+            target, name = _temp(bits[1], sp, part)
+        except (ValueError, IndexError) as err:
+            raise DhwError(f"bad entry: {part}") from err
+        flags = [f.lower() for f in bits[2:]]
+        if not (0 <= h <= 23 and 0 <= m <= 59) or any(f != "peak" for f in flags):
+            raise DhwError(f"bad entry: {part}")
+        if not 10 <= target <= 70:
+            raise DhwError(f"bad temperature: {part}")
+        out.append(DhwStep(h, m, target, "peak" in flags, name))
+    if len({s.key for s in out}) != len(out):
+        raise DhwError("two steps at the same time")
     return out
 
 
