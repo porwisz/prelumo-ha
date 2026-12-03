@@ -237,6 +237,7 @@ class DhwManager:
 
             self.plan.append({
                 "window": f"{b.start:02d}:00-{b.end:02d}:00", "target": b.target, "after": b.after,
+                "target_setpoint": b.target_name, "after_setpoint": b.after_name, "peak_only": b.peak_only,
                 "day": self._windows[p.key].isoformat() if p.key in self._windows else None,
                 "kwh": p.kwh, "best_start": at(p.start), "usual_start": at(p.usual),
                 "planned_start": at(p.planned), "saving_vs_usual": p.saving_vs_usual,

@@ -254,6 +254,10 @@ zmywarka 22:00-06:00 1.2 2.0 switch.zmywarka
 ## Gdzie zobaczyć konfigurację i wyniki
 
 - **Panel „Prelumo” w pasku bocznym** — dashboard tworzony przez integrację (strategia Lovelace `custom:prelumo`, aktualizuje się z każdą wersją): harmonogram falownika vs propozycja (z mocami slotów), przebieg godzinowy, decyzje zapisu, prognozy i ceny RCE. Nie da się go edytować — to celowe.
+- **Panel „Prelumo” → CWU** — nastawy temperatur (noc, utrzymanie, podbicie poranne i popołudniowe)
+  z przyciskami +/−, przełączniki „Harmonogram CWU” i „Optymalny start podbić”, zasobnik (temperatura
+  zadana i zmierzona), plan dnia (stałe godziny i podbicia z nazwami nastaw), koszt startu podbić
+  o innych godzinach i wykres 48 h. Zakładka **Odbiorniki** — odbiorniki sterowane.
 - **Panel „Prelumo” → Edycja** — ręczny harmonogram: start, tryb, SoC i moc każdego slotu (encje `time/number/select.prelumo_slotN_*`), przyciski „Wczytaj z falownika” / „Zapisz do falownika”. Szkic pokazuje falownik, dopóki go nie zmienisz. Przy włączonym „Sterowaniu” Prelumo może go nadpisać przy kolejnym przeliczeniu.
 - **Ustawienia → Urządzenia i usługi → Prelumo → Konfiguruj** — parametry baterii, G13, Tesli, plan awaryjny.
 - **⋮ → Zmień konfigurację** (reconfigure) — encje źródłowe (RCE, Solcast, pogoda, PC, Tesla, awaria).

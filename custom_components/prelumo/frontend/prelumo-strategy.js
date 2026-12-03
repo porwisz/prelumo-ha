@@ -12,14 +12,49 @@ Brak podbić CWU w horyzoncie planu (albo CWU nie jest skonfigurowane: ⋮ → Z
 | Okno | Cel | Energia | Najtańszy start | Zwykle | W planie baterii | Oszczędność |
 |:--|--:|--:|:--|:--|:--|--:|
 {% for b in bs -%}
-| {{ b.window }} | {{ b.target | round(0) | int }} °C | {{ '%.1f' % b.kwh }} kWh | **{{ hm(b.best_start) }}** | {{ hm(b.usual_start) }} | {{ hm(b.planned_start) }} | {{ ('%.2f zł' % b.saving_vs_usual) if b.saving_vs_usual is not none else '–' }} |
+| {{ b.window }} | {{ '%g' % b.target }} °C | {{ '%.1f' % b.kwh }} kWh | **{{ hm(b.best_start) }}** | {{ hm(b.usual_start) }} | {{ hm(b.planned_start) }} | {{ ('%.2f zł' % b.saving_vs_usual) if b.saving_vs_usual is not none else '–' }} |
 {% endfor %}
 {% for b in bs -%}
 {{ b.window }}: {% for k, v in (b.extra_cost_by_start or {}).items() %}{{ k }} {{ '+%.2f zł' % v }}{{ ' · ' if not loop.last }}{% endfor %}
 
 {% endfor -%}
-Zasobnik {{ state_attr('${S}','temperature') }} °C · {{ state_attr('${S}','kwh_per_degree') }} kWh/°C{{ '' if state_attr('${S}','learned') else ' (wartość domyślna, jeszcze nie wyuczona)' }} · {{ state_attr('${S}','heating_power_kw') }} kW · sterowanie Prelumo: **{{ 'tak' if state_attr('${S}','control') else 'nie (tylko podgląd)' }}**{{ ' · ' ~ state_attr('${S}','last_action') if state_attr('${S}','last_action') else '' }}
+Dodatkowy koszt startu o innej godzinie (zł). Zasobnik {{ state_attr('${S}','temperature') }} °C · {{ state_attr('${S}','kwh_per_degree') }} kWh/°C{{ '' if state_attr('${S}','learned') else ' (wartość domyślna, jeszcze nie wyuczona)' }} · {{ state_attr('${S}','heating_power_kw') }} kW przy grzaniu CWU
 {%- endif -%}`;
+
+const dhwDay = (S) => `{%- set nm = {'night':'noc','keep':'utrzymanie','morning':'podbicie poranne','afternoon':'podbicie popołudniowe'} -%}
+{%- macro hm(t) -%}{{ as_timestamp(t) | timestamp_custom('%a %H:%M') if t else '–' }}{%- endmacro -%}
+{%- macro tp(v, n) -%}**{{ '%g' % v }} °C**{{ (' (' ~ nm.get(n, n) ~ ')') if n else '' }}{%- endmacro -%}
+{%- set ctl = state_attr('${S}','control') -%}
+{%- set ns = namespace(rows=[]) -%}
+{%- for st in state_attr('${S}','steps') or [] -%}
+{%- set ns.rows = ns.rows + [{'k': st.time, 'when': st.time ~ (' · dni robocze' if st.peak_only else ''), 'what': '🕒 stała godzina', 'temp': tp(st.target, st.setpoint)}] -%}
+{%- endfor -%}
+{%- for b in state_attr('${S}','boosts') or [] -%}
+{%- set start = ('start ' ~ hm(b.best_start)) if ctl else 'start w ostatniej godzinie okna' -%}
+{%- set ns.rows = ns.rows + [{'k': b.window[:5], 'when': b.window ~ ' · ' ~ start ~ (' · dni robocze' if b.peak_only else ''), 'what': '🔥 podbicie', 'temp': tp(b.target, b.target_setpoint) ~ ', potem ' ~ tp(b.after, b.after_setpoint)}] -%}
+{%- endfor -%}
+{%- if not ns.rows -%}
+Brak wpisów — ustaw je w ⋮ → Konfiguruj: „Podbicia CWU” i „CWU o stałych godzinach”.
+{%- else -%}
+| Kiedy | Co | Temperatura |
+|:--|:--|:--|
+{% for r in ns.rows | sort(attribute='k') -%}
+| {{ r.when }} | {{ r.what }} | {{ r.temp }} |
+{% endfor %}
+{%- endif %}
+{%- set a = state_attr('${S}','active') %}
+{%- if not state_attr('${S}','schedule') %}
+
+> ⏸ **Harmonogram CWU wyłączony** — Prelumo nie ustawia temperatur (tylko podgląd).
+{%- endif %}
+{%- if state_attr('${S}','error') %}
+
+> ⚠️ {{ state_attr('${S}','error') }} — taki wpis jest pomijany (np. „utrzymanie” wyższe niż cel podbicia).
+{%- endif %}
+
+{{ ('Ostatnio ustawione: ' ~ tp(a.value, a.name) ~ ' · ') if a else '' }}{{ state_attr('${S}','last_action') or '' }}
+
+Okna podbić i stałe godziny: ⋮ → Konfiguruj → „Podbicia CWU”, „CWU o stałych godzinach” (zamiast liczby wpisz nazwę nastawy: \`night\`, \`keep\`, \`morning\`, \`afternoon\`).`;
 
 const loadsTable = (S) => `{%- set ls = state_attr('${S}','loads') or [] -%}
 {%- macro hm(t) -%}{{ as_timestamp(t) | timestamp_custom('%a %H:%M') if t else '–' }}{%- endmacro -%}
@@ -204,16 +239,60 @@ function decisionsView(E, I) {
           tile(E.pv_forecast_corrected, "PV 24 h (skoryg.)", 4), tile(E.load_forecast, "Zużycie 24 h", 4),
           tile(E.ev_energy_needed, "Auto potrzebuje", 4),
           tile(E.forecast_accuracy, "Błąd prognozy zużycia (7 dni)", 4),
-          { type: "heading", heading: "Ciepła woda (CWU)", icon: "mdi:water-boiler" },
-          tile(E.dhw_control, "Prelumo steruje CWU"), tile(E.dhw_plan, "Najtańszy start podbicia"),
-          md(dhwTable(E.dhw_plan)),
-          { type: "heading", heading: "Odbiorniki sterowane", icon: "mdi:power-plug-outline" },
-          tile(E.load_control, "Prelumo steruje odbiornikami"), tile(E.flex_loads, "Najbliższy start"),
-          md(loadsTable(E.flex_loads)),
           { type: "history-graph", hours_to_show: 72, entities: [{ entity: E.expected_savings, name: "Oczekiwana oszczędność" }], grid_options: { columns: "full", rows: 3 } },
         ],
       },
     ],
+  };
+}
+
+function dhwView(E, D) {
+  const num = (e, name) => tile(e, name, 12, { features: [{ type: "numeric-input", style: "buttons" }], features_position: "inline" });
+  const now = [];
+  if (D.climate) now.push(tile(D.climate, "Zasobnik — temperatura zadana", 12, { features: [{ type: "target-temperature" }] }));
+  if (D.temperature) now.push(tile(D.temperature, "Temperatura zasobnika"));
+  const graph = [D.temperature, D.climate].filter(Boolean).map((entity) => ({ entity }));
+  return {
+    title: "CWU", path: "cwu", icon: "mdi:water-boiler", type: "sections", max_columns: 3,
+    sections: [
+      {
+        type: "grid", cards: [
+          { type: "heading", heading: "Nastawy temperatur", icon: "mdi:thermometer-lines" },
+          num(E.dhw_night, "Noc"), num(E.dhw_keep, "Utrzymanie"),
+          num(E.dhw_morning, "Podbicie poranne"), num(E.dhw_afternoon, "Podbicie popołudniowe"),
+          md("Zmiana nastawy, która właśnie obowiązuje, od razu trafia do pompy (chyba że temperaturę zmieniono ręcznie)."),
+          { type: "heading", heading: "Sterowanie", icon: "mdi:tune" },
+          tile(E.dhw_schedule, "Harmonogram CWU"), tile(E.dhw_control, "Optymalny start podbić"),
+          ...now,
+          tile(E.dhw_plan, "Najtańszy start podbicia", 12),
+        ],
+      },
+      {
+        type: "grid", column_span: 2, cards: [
+          { type: "heading", heading: "Plan CWU", icon: "mdi:calendar-clock" },
+          md(dhwDay(E.dhw_plan)),
+          { type: "heading", heading: "Podbicia — kiedy najtaniej", heading_style: "subtitle", icon: "mdi:cash-clock" },
+          md(dhwTable(E.dhw_plan)),
+          ...(graph.length ? [
+            { type: "heading", heading: "Ostatnie 48 h", heading_style: "subtitle", icon: "mdi:chart-line" },
+            { type: "history-graph", hours_to_show: 48, entities: graph, grid_options: { columns: "full", rows: 4 } },
+          ] : []),
+        ],
+      },
+    ],
+  };
+}
+
+function loadsView(E) {
+  return {
+    title: "Odbiorniki", path: "odbiorniki", icon: "mdi:power-plug-outline", type: "sections", max_columns: 2,
+    sections: [{
+      type: "grid", column_span: 2, cards: [
+        { type: "heading", heading: "Odbiorniki sterowane", icon: "mdi:power-plug-outline" },
+        tile(E.load_control, "Prelumo steruje odbiornikami"), tile(E.flex_loads, "Najbliższy start"),
+        md(loadsTable(E.flex_loads)),
+      ],
+    }],
   };
 }
 
@@ -299,8 +378,10 @@ ${rows}
 
 class PrelumoDashboardStrategy extends HTMLElement {
   static async generate(config, hass) {
-    const E = config.entities || {}, I = config.inverter || {}, R = config.rce || {};
-    const views = [planView(E, I), editView(E, config.slots), decisionsView(E, I), rceView(R)].filter(Boolean);
+    const E = config.entities || {}, I = config.inverter || {}, R = config.rce || {}, D = config.dhw || {};
+    const views = [
+      planView(E, I), decisionsView(E, I), dhwView(E, D), loadsView(E), editView(E, config.slots), rceView(R),
+    ].filter(Boolean);
     return { title: "Prelumo", views };
   }
 }

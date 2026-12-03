@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import json_bytes, json_fragment
 
-from .const import CONF_RCE_TODAY, CONF_RCE_TOMORROW, DOMAIN
+from .const import CONF_DHW_CLIMATE, CONF_DHW_TEMP, CONF_RCE_TODAY, CONF_RCE_TOMORROW, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -35,6 +35,8 @@ _KEYS = [
     ("sensor", "forecast_accuracy"), ("sensor", "dhw_plan"), ("sensor", "flex_loads"), ("switch", "load_control"),
     ("select", "strategy"), ("switch", "auto_mode"), ("switch", "shadow_mode"),
     ("switch", "grid_arbitrage"), ("switch", "safe_level"), ("switch", "sell_load_guard"), ("switch", "dhw_control"),
+    ("switch", "dhw_schedule"), ("number", "dhw_night"), ("number", "dhw_keep"), ("number", "dhw_morning"),
+    ("number", "dhw_afternoon"),
     ("binary_sensor", "fallback_active"),
     ("binary_sensor", "full_charge_due"), ("binary_sensor", "grid_outage"),
     ("binary_sensor", "alert_charge"),
@@ -65,6 +67,7 @@ def _strategy(hass: HomeAssistant, coord: Any) -> dict[str, Any]:
             "house": inv.house, "mode_select": coord.writer.mode_select,
         },
         "rce": {"today": coord.conf.get(CONF_RCE_TODAY), "tomorrow": coord.conf.get(CONF_RCE_TOMORROW)},
+        "dhw": {"climate": coord.conf.get(CONF_DHW_CLIMATE), "temperature": coord.conf.get(CONF_DHW_TEMP)},
     }
 
 
