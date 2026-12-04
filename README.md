@@ -224,6 +224,32 @@ zmywarka 22:00-06:00 1.2 2.0 switch.zmywarka
 - Uruchomiony odbiornik nie jest już przesuwany; okno jest zrobione na dany dzień po zakończeniu.
   Historyczne zużycie urządzenia siedzi jeszcze kilka tygodni w profilu domu o dawnych godzinach.
 
+### Limit obciążenia sieci (przyłącze)
+
+Maks. moc przyłącza to istniejąca opcja **Limit poboru z sieci** (`grid_import_kw`, z niej
+korzysta też planer). Opcja **Blokuj przy obciążeniu sieci powyżej** (`grid_limit_kw`, 0 = wył.,
+nie wyżej niż przyłącze) włącza ogranicznik: gdy suma faz z `sensor.<prefix>_siec_moc` przekroczy
+próg albo dowolna faza (`…_siec_moc_l1..l3`) przekroczy 1/3 progu, Prelumo:
+
+1. **Tesla** (opcja „ograniczaj Teslę”) — tryb do wyboru:
+   - *obniż prąd ładowania* (`number.…_charging_amps`) o tyle, ile trzeba; poniżej 5 A ładowanie
+     jest wyłączane,
+   - *wyłącz ładowanie do czasu zmieszczenia się* (`switch.…_charger`) — stoi co najmniej min.
+     czas i wraca, gdy zmieści się poniżej progu,
+   - *wyłącz ładowanie na min. czas* — wraca po tych minutach niezależnie od obciążenia.
+2. **Magazyn** (opcja „ograniczaj ładowanie magazynu z sieci”) — to, czego nie zabrała Tesla,
+   obniża prąd ładowania z sieci w falowniku (`number.<prefix>_ust_prad_ladowania_z_sieci`).
+   Nie działa w trybie cienia ani przy wyłączonym sterowaniu automatycznym.
+
+Każde urządzenie jest ograniczone co najmniej przez swój min. czas, potem wraca krokami (magazyn
+pierwszy, Tesla +2 A na minutę), póki jest zapas 0,3 kW pod progiem. Ręczna zmiana prądu albo
+odłączenie auta kończy ograniczanie tego urządzenia. Sprawdzanie co 30 s i przy każdej zmianie
+mocy sieci (najczęściej co 10 s). `switch.prelumo_grid_limit` (domyślnie wł.) wyłącza ogranicznik
+i oddaje od razu wszystko, co obniżył; `binary_sensor.prelumo_grid_limit_active` pokazuje, czy
+coś jest ograniczone (atrybuty: progi, odczyt faz, prądy przed i teraz, ostatnie akcje). Każda
+akcja wysyła zdarzenie `prelumo_grid_limit`. Encje prądu i przełącznika Tesli ustawia się
+w Konfiguruj → Rekonfiguracja.
+
 ### Strategie
 - **Autokonsumpcja** — bateria nigdy nie oddaje do sieci; może ładować się z sieci w strefie
   pozaszczytowej, jeśli to obniża koszt.

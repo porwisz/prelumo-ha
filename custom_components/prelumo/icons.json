@@ -62,6 +62,9 @@
       },
       "alert_charge": {
         "default": "mdi:weather-lightning"
+      },
+      "grid_limit_active": {
+        "default": "mdi:transmission-tower-import"
       }
     },
     "select": {
@@ -96,6 +99,9 @@
       },
       "load_control": {
         "default": "mdi:power-plug-outline"
+      },
+      "grid_limit": {
+        "default": "mdi:speedometer"
       }
     },
     "number": {

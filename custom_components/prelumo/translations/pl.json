@@ -41,7 +41,9 @@
           "ev_power": "Moc ładowania",
           "ev_calendar": "Kalendarz wyjazdów",
           "ev_manual_soc": "Ręczny cel SoC (input_number)",
-          "ev_manual_ready": "Ręczny termin gotowości (input_datetime)"
+          "ev_manual_ready": "Ręczny termin gotowości (input_datetime)",
+          "ev_amps": "Prąd ładowania (number, A)",
+          "ev_charge_switch": "Przełącznik ładowania"
         },
         "data_description": {
           "ev_calendar": "Start wydarzenia = wyjazd; '90%' w tytule ustawia cel."
@@ -71,7 +73,9 @@
           "alert_entity": "Ostrzeżenia pogodowe (MeteoAlarm / IMGW)",
           "outage_calendar": "Kalendarz zapowiedzianych wyłączeń",
           "dhw_climate": "CWU (encja climate zasobnika)",
-          "dhw_temperature": "Temperatura zasobnika CWU"
+          "dhw_temperature": "Temperatura zasobnika CWU",
+          "ev_amps": "Prąd ładowania (number, A)",
+          "ev_charge_switch": "Przełącznik ładowania"
         }
       }
     },
@@ -141,7 +145,13 @@
           "dhw_steps": "CWU o stałych godzinach",
           "flex_loads": "Odbiorniki sterowane",
           "clock_sync": "Ustawiaj zegar falownika wg czasu HA",
-          "clock_sync_seconds": "Odchyłka zegara wyzwalająca korektę"
+          "clock_sync_seconds": "Odchyłka zegara wyzwalająca korektę",
+          "grid_limit_kw": "Blokuj przy obciążeniu sieci powyżej",
+          "grid_limit_tesla": "Limit obciążenia: ograniczaj Teslę",
+          "tesla_limit_mode": "Tesla przy przekroczeniu",
+          "tesla_limit_minutes": "Tesla: min. czas ograniczenia",
+          "grid_limit_battery": "Limit obciążenia: ograniczaj ładowanie magazynu z sieci",
+          "battery_limit_minutes": "Magazyn: min. czas ograniczenia"
         },
         "data_description": {
           "fallback_plan": "6 wpisów 'GG:MM SOC TRYB' oddzielonych ';', tryb: none | grid_charge | sell",
@@ -170,7 +180,13 @@
           "dhw_steps": "Ustawiane przy włączonym 'Harmonogram CWU': wpisy 'HH:MM temperatura [peak]' oddzielone ';'. Temperatura to liczba albo nazwa nastawy (night, keep, morning, afternoon, evening). Pomijane, gdy trwa podbicie. Przykład: 23:30 night",
           "flex_loads": "Urządzenia uruchamiane raz na dobę w najtańszym czasie, po jednym w wierszu albo po ';': 'nazwa HH:00-HH:00 kWh kW [encja] [peak]'. Przykład: zmywarka 22:00-06:00 1.2 2.0 switch.zmywarka. Przy włączonym przełączniku „Sterowanie odbiornikami” encja jest włączana na czas pracy i wysyłane są zdarzenia prelumo_load_start / prelumo_load_end.",
           "clock_sync": "Prelumo ustawia zegar falownika na czas Home Assistant, gdy odjedzie o więcej niż podaną liczbę sekund (także o godzinę po zmianie czasu), najwyżej raz na 10 minut. Wymaga akcji „ustaw_zegar” w firmware ESPHome.",
-          "clock_sync_seconds": "Falownik przełącza sloty harmonogramu według swojego zegara, więc sloty przesuwają się najwyżej o tyle, zanim Prelumo go poprawi."
+          "clock_sync_seconds": "Falownik przełącza sloty harmonogramu według swojego zegara, więc sloty przesuwają się najwyżej o tyle, zanim Prelumo go poprawi.",
+          "grid_import_kw": "Maksymalna moc przyłącza (suma faz). Planer nie kupuje w godzinie więcej niż to; próg blokady obciążenia nie może być wyższy.",
+          "grid_limit_kw": "Powyżej tego obciążenia (suma trzech faz z falownika albo 1/3 tej wartości na dowolnej fazie) Prelumo najpierw ogranicza Teslę, potem ładowanie magazynu z sieci. Sprawdzane co 30 s i przy każdej zmianie mocy sieci (najczęściej co 10 s). 0 = wyłączone. Nie może przekraczać limitu poboru z sieci (przyłącza).",
+          "tesla_limit_mode": "Obniż prąd: prąd ładowania spada o tyle, ile trzeba (poniżej 5 A ładowanie jest wyłączane). Wyłącz do czasu zmieszczenia się: ładowanie stoi co najmniej min. czas i wraca, gdy zmieści się poniżej progu. Wyłącz na min. czas: ładowanie wraca po tych minutach niezależnie od obciążenia. Po min. czasie prąd rośnie o 2 A na minutę, póki jest zapas.",
+          "tesla_limit_minutes": "Tesla pozostaje ograniczona (albo wyłączona) co najmniej tyle po ostatnim cięciu.",
+          "grid_limit_battery": "Obniża prąd ładowania z sieci w falowniku (number …_ust_prad_ladowania_z_sieci) o to, czego nie dało się zabrać Tesli. Nie działa w trybie cienia ani przy wyłączonym sterowaniu automatycznym.",
+          "battery_limit_minutes": "Prąd ładowania magazynu z sieci zostaje obniżony co najmniej tyle; potem wraca krokami (1/4 na minutę), póki jest zapas."
         }
       }
     },
@@ -181,7 +197,8 @@
       "invalid_safe_soc": "Bezpieczny poziom musi być między min SoC a max SoC",
       "invalid_dhw_boosts": "Wpisy 'HH:00-HH:00 cel potem [peak]' oddzielone ';' (pełne godziny; temperatura to liczba albo night/keep/morning/afternoon/evening; 10 ≤ potem ≤ cel ≤ 70).",
       "invalid_dhw_steps": "Wpisy 'HH:MM temperatura [peak]' oddzielone ';' (temperatura to liczba albo night/keep/morning/afternoon/evening, 10-70; jeden wpis na godzinę).",
-      "invalid_flex_loads": "Wpisy 'nazwa HH:00-HH:00 kWh kW [encja] [peak]' (pełne godziny, unikalne nazwy)."
+      "invalid_flex_loads": "Wpisy 'nazwa HH:00-HH:00 kWh kW [encja] [peak]' (pełne godziny, unikalne nazwy).",
+      "invalid_grid_limit": "Nie może być wyższy niż limit poboru z sieci (przyłącze)"
     }
   },
   "entity": {
@@ -260,6 +277,9 @@
       },
       "clock_drift": {
         "name": "Zły zegar falownika"
+      },
+      "grid_limit_active": {
+        "name": "Ograniczenie obciążenia sieci aktywne"
       }
     },
     "select": {
@@ -306,6 +326,9 @@
       },
       "load_control": {
         "name": "Sterowanie odbiornikami"
+      },
+      "grid_limit": {
+        "name": "Limit obciążenia sieci"
       }
     },
     "time": {
@@ -379,6 +402,13 @@
         "none": "Normalny",
         "grid_charge": "Ładowanie z sieci",
         "sell": "Sprzedaż"
+      }
+    },
+    "tesla_limit_mode": {
+      "options": {
+        "reduce": "Obniż prąd ładowania",
+        "pause": "Wyłącz ładowanie do czasu zmieszczenia się (min. czas)",
+        "pause_fixed": "Wyłącz ładowanie na min. czas"
       }
     }
   },

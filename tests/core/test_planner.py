@@ -181,10 +181,8 @@ def test_pessimistic_pv_raises_the_reserve_kept_for_expensive_hours():
 from datetime import datetime as _dt  # noqa: E402
 
 from core.compress import Setting, simulate  # noqa: E402
-from core.optimizer import BatteryParams, HourMode, HourInput, Strategy  # noqa: E402
-from core.planner import PlannerInputs, export_budgets, run_planner  # noqa: E402
-from core.plan import SlotMode  # noqa: E402
-from core.tariff import G13Tariff  # noqa: E402
+from core.optimizer import HourInput  # noqa: E402
+from core.planner import export_budgets  # noqa: E402
 
 _LIVE = BatteryParams(capacity_kwh=26.25, min_soc=20, max_soc=98, max_charge_kw=10, max_discharge_kw=10,
                       soc_step=2, max_grid_charge_price=0.63, battery_first_above=0.63, min_sell_soc=20,

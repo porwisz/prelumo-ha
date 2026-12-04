@@ -109,6 +109,22 @@ class InverterEntities:
         return self.s("bateria_moc")  # W, negative = charging
 
     @property
+    def battery_voltage(self) -> str:
+        return self.s("bateria_napiecie")
+
+    @property
+    def grid_power(self) -> str:
+        return self.s("siec_moc")  # W, positive = import
+
+    @property
+    def grid_phases(self) -> list[str]:
+        return [self.s(f"siec_moc_l{n}") for n in (1, 2, 3)]
+
+    @property
+    def grid_charge_current(self) -> str:
+        return f"number.{self.prefix}_ust_prad_ladowania_z_sieci"  # A, battery charging from the grid
+
+    @property
     def battery_charge_total(self) -> str:
         return self.s("suma_bateria_ladowanie")  # kWh, monotonic
 

@@ -116,6 +116,7 @@ from .core.stock import MAX_TICK_KWH, BatteryStock, account_tick
 from .core.taper import STALL_BAND, taper_from_events
 from .core.tariff import G13Tariff, estimate_sell
 from .dhw import DhwManager
+from .grid_limit import GridLimiter
 from .ha_io import inputs as io
 from .ha_io.inverter import InverterWriter
 from .learning import learn_daily, learn_taper
@@ -256,9 +257,12 @@ class PrelumoCoordinator(DataUpdateCoordinator[PrelumoData]):
         self._last_recover: datetime | None = None
         self.dhw = DhwManager(self)  # hot water boosts as flexible loads
         self.loads = LoadManager(self)  # other devices run at the cheapest time (option)
+        self.grid_limit_on: bool | None = None  # switch; None until it has restored its state
+        self.grid_limit = GridLimiter(self)  # holds back the car / battery above the grid load limit
         self.load_control: bool | None = None  # switch; None until it has restored its state
         self.models_ready = False  # load profile / heat pump / EV models are not persisted
         self._unsub: list = []
+        self._stored_loaded = False
 
     # --- options -------------------------------------------------------
     @property
@@ -392,6 +396,8 @@ class PrelumoCoordinator(DataUpdateCoordinator[PrelumoData]):
         self.month_start = stored.get("month_start") or {}
         self.dhw.load(stored.get("dhw"))
         self.loads.load(stored.get("loads"))
+        self.grid_limit.load(stored.get("grid_limit"))
+        self._stored_loaded = True
         self.today_pv_forecast = self._load_hours(stored.get("pv_forecast_today"))
         self.yesterday_pv_forecast = self._load_hours(stored.get("pv_forecast_yesterday"))
         await learn_taper(self)
@@ -417,39 +423,45 @@ class PrelumoCoordinator(DataUpdateCoordinator[PrelumoData]):
         self._unsub.append(
             async_track_time_change(self.hass, self._scheduled, minute=list(PLAN_MINUTES), second=0)
         )
+        self.grid_limit.start()
 
     async def async_shutdown(self) -> None:
         for u in self._unsub:
             u()
         self._unsub.clear()
+        # a reload (options changed) reads the store at once: the delayed save must be on disk
+        # by then, or e.g. the grid limiter forgets the car current it has to give back
+        if self._stored_loaded:  # never overwrite the store with a state it was not loaded into
+            await self.store.async_save(self._snapshot())
         await super().async_shutdown()
 
     @callback
     def save(self) -> None:
-        self.store.async_delay_save(
-            lambda: {
-                "pv_bias": self.pv_bias.to_dict(),
-                "ev_pattern": self.ev_pattern.to_dict(),
-                "shadow": self.ledger.to_dict(),
-                "stock": self.stock.to_dict(),
-                "sell_seen": {h.isoformat(): v for h, v in self.sell_seen.items()},
-                "last_learn": self.last_learn,
-                "writes": [t.isoformat() for t in self.guard.history],
-                "last_full": self.full.last_full.isoformat() if self.full.last_full else None,
-                "grid_energy": self.grid_energy,
-                "grid_charge_hour": self.grid_charge_hour.isoformat() if self.grid_charge_hour else None,
-                "ev_power_seen": self.ev_power_seen,
-                "discharge_day": self.discharge_day,
-                "month_start": self.month_start,
-                "taper_events": self.taper_events,
-                "day_forecast": self.day_forecast,
-                "dhw": self.dhw.to_dict(),
-                "loads": self.loads.to_dict(),
-                "pv_forecast_today": {h.isoformat(): v for h, v in self.today_pv_forecast.items()},
-                "pv_forecast_yesterday": {h.isoformat(): v for h, v in self.yesterday_pv_forecast.items()},
-            },
-            5,
-        )
+        self.store.async_delay_save(self._snapshot, 5)
+
+    def _snapshot(self) -> dict[str, Any]:
+        return {
+            "pv_bias": self.pv_bias.to_dict(),
+            "ev_pattern": self.ev_pattern.to_dict(),
+            "shadow": self.ledger.to_dict(),
+            "stock": self.stock.to_dict(),
+            "sell_seen": {h.isoformat(): v for h, v in self.sell_seen.items()},
+            "last_learn": self.last_learn,
+            "writes": [t.isoformat() for t in self.guard.history],
+            "last_full": self.full.last_full.isoformat() if self.full.last_full else None,
+            "grid_energy": self.grid_energy,
+            "grid_charge_hour": self.grid_charge_hour.isoformat() if self.grid_charge_hour else None,
+            "ev_power_seen": self.ev_power_seen,
+            "discharge_day": self.discharge_day,
+            "month_start": self.month_start,
+            "taper_events": self.taper_events,
+            "day_forecast": self.day_forecast,
+            "dhw": self.dhw.to_dict(),
+            "loads": self.loads.to_dict(),
+            "grid_limit": self.grid_limit.to_dict(),
+            "pv_forecast_today": {h.isoformat(): v for h, v in self.today_pv_forecast.items()},
+            "pv_forecast_yesterday": {h.isoformat(): v for h, v in self.yesterday_pv_forecast.items()},
+        }
 
     @staticmethod
     def _load_hours(stored: dict | None) -> dict[datetime, float]:
@@ -516,6 +528,7 @@ class PrelumoCoordinator(DataUpdateCoordinator[PrelumoData]):
         if not outage:  # on the battery alone the tank is not heated up
             await self.dhw.control(now)
             await self.loads.control(now)
+        await self.grid_limit.run(now)
         if plan is not None:
             data.active_index = plan.active_index(now)
             data.next_change, _ = plan.next_change(now)

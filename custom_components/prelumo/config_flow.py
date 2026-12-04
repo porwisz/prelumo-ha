@@ -13,6 +13,7 @@ from .const import (
     CONF_ALERT_ENTITY,
     CONF_DHW_CLIMATE,
     CONF_DHW_TEMP,
+    CONF_EV_AMPS,
     CONF_EV_CALENDAR,
     CONF_EV_LIMIT,
     CONF_EV_MANUAL_READY,
@@ -20,6 +21,7 @@ from .const import (
     CONF_EV_PLUGGED,
     CONF_EV_POWER,
     CONF_EV_SOC,
+    CONF_EV_SWITCH,
     CONF_HP_POWER,
     CONF_INVERTER_PREFIX,
     CONF_MODE_EXPORT_FIRST,
@@ -47,6 +49,7 @@ from .const import (
     OPT_ALERT_SOC,
     OPT_ARBITRAGE_MARGIN,
     OPT_BATTERY_FIRST,
+    OPT_BATTERY_LIMIT_MINUTES,
     OPT_BLOCK_EXPORT_PRICE,
     OPT_CAPACITY,
     OPT_CLOCK_SYNC,
@@ -64,6 +67,9 @@ from .const import (
     OPT_FULL_CHARGE_DAYS,
     OPT_GRID_EXPORT,
     OPT_GRID_IMPORT,
+    OPT_GRID_LIMIT_BATTERY,
+    OPT_GRID_LIMIT_KW,
+    OPT_GRID_LIMIT_TESLA,
     OPT_HISTORY_WEEKS,
     OPT_HORIZON,
     OPT_HP_BASE_TEMP,
@@ -92,11 +98,14 @@ from .const import (
     OPT_SOC_STEP,
     OPT_SOC_TOLERANCE,
     OPT_STALE_HOURS,
+    OPT_TESLA_LIMIT_MINUTES,
+    OPT_TESLA_LIMIT_MODE,
     OPT_WEAR,
     OPTION_DEFAULTS,
 )
 from .core.dhw import SETPOINTS, DhwError, parse_boosts, parse_steps
 from .core.flex import LoadError, parse_loads
+from .core.grid_limit import TESLA_MODES
 from .core.plan import PlanError
 from .core.planner import parse_fallback_plan
 
@@ -142,6 +151,8 @@ def _ev_fields() -> dict[str, selector.EntitySelector]:
         CONF_EV_CALENDAR: _ent("calendar"),
         CONF_EV_MANUAL_SOC: _ent("input_number"),
         CONF_EV_MANUAL_READY: _ent("input_datetime"),
+        CONF_EV_AMPS: _ent("number"),
+        CONF_EV_SWITCH: _ent("switch"),
     }
 
 
@@ -260,6 +271,8 @@ class PrelumoOptionsFlow(OptionsFlow):
                 errors[OPT_MIN_SOC] = "invalid_soc_range"
             if not user_input[OPT_MIN_SOC] <= user_input[OPT_SAFE_SOC] < user_input[OPT_MAX_SOC]:
                 errors[OPT_SAFE_SOC] = "invalid_safe_soc"
+            if user_input[OPT_GRID_LIMIT_KW] > user_input[OPT_GRID_IMPORT]:
+                errors[OPT_GRID_LIMIT_KW] = "invalid_grid_limit"
             if not errors:
                 return self.async_create_entry(data=user_input)
         o = {**OPTION_DEFAULTS, **self.config_entry.options, **(user_input or {})}
@@ -281,6 +294,14 @@ class PrelumoOptionsFlow(OptionsFlow):
             req(OPT_WEAR): _num(0, 2, 0.01, "PLN/kWh"),
             req(OPT_GRID_IMPORT): _num(1, 100, 0.1, "kW"),
             req(OPT_GRID_EXPORT): _num(0, 100, 0.1, "kW"),
+            req(OPT_GRID_LIMIT_KW): _num(0, 100, 0.1, "kW"),
+            req(OPT_GRID_LIMIT_TESLA): selector.BooleanSelector(),
+            req(OPT_TESLA_LIMIT_MODE): selector.SelectSelector(selector.SelectSelectorConfig(
+                options=list(TESLA_MODES), translation_key=OPT_TESLA_LIMIT_MODE,
+                mode=selector.SelectSelectorMode.DROPDOWN)),
+            req(OPT_TESLA_LIMIT_MINUTES): _num(1, 240, 1, "min"),
+            req(OPT_GRID_LIMIT_BATTERY): selector.BooleanSelector(),
+            req(OPT_BATTERY_LIMIT_MINUTES): _num(1, 240, 1, "min"),
             req(OPT_PRICE_MORNING): _num(0, 5, 0.001, "PLN/kWh"),
             req(OPT_PRICE_AFTERNOON): _num(0, 5, 0.001, "PLN/kWh"),
             req(OPT_PRICE_OFF): _num(0, 5, 0.001, "PLN/kWh"),

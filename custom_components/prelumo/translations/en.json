@@ -41,7 +41,9 @@
           "ev_power": "Charging power",
           "ev_calendar": "Trips calendar",
           "ev_manual_soc": "Manual target SoC (input_number)",
-          "ev_manual_ready": "Manual ready-by time (input_datetime)"
+          "ev_manual_ready": "Manual ready-by time (input_datetime)",
+          "ev_amps": "Charging current (number, A)",
+          "ev_charge_switch": "Charging switch"
         },
         "data_description": {
           "ev_calendar": "Event start = departure; '90%' in the title sets the target."
@@ -71,7 +73,9 @@
           "alert_entity": "Weather warnings (MeteoAlarm / IMGW)",
           "outage_calendar": "Calendar of announced outages",
           "dhw_climate": "Hot water (climate entity of the tank)",
-          "dhw_temperature": "Hot water tank temperature"
+          "dhw_temperature": "Hot water tank temperature",
+          "ev_amps": "Charging current (number, A)",
+          "ev_charge_switch": "Charging switch"
         }
       }
     },
@@ -141,7 +145,13 @@
           "dhw_steps": "Hot water at fixed times",
           "flex_loads": "Flexible loads",
           "clock_sync": "Set the inverter clock to HA time",
-          "clock_sync_seconds": "Clock drift that triggers the correction"
+          "clock_sync_seconds": "Clock drift that triggers the correction",
+          "grid_limit_kw": "Grid load limit (block above)",
+          "grid_limit_tesla": "Grid load limit: hold back the Tesla",
+          "tesla_limit_mode": "Tesla above the limit",
+          "tesla_limit_minutes": "Tesla: min. time limited",
+          "grid_limit_battery": "Grid load limit: hold back the battery's grid charging",
+          "battery_limit_minutes": "Battery: min. time limited"
         },
         "data_description": {
           "fallback_plan": "6 entries 'HH:MM SOC MODE' separated by ';', mode: none | grid_charge | sell",
@@ -169,7 +179,13 @@
           "dhw_steps": "Set with the 'Hot water schedule' switch on: 'HH:MM temperature [peak]' entries separated by ';'. A temperature is a number or a setpoint name (night, keep, morning, afternoon, evening). Skipped while a boost runs. Example: 23:30 night",
           "flex_loads": "Devices run once a day at the cheapest time, one per line or separated by ';': 'name HH:00-HH:00 kWh kW [entity_id] [peak]'. Example: dishwasher 22:00-06:00 1.2 2.0 switch.dishwasher. With the 'Flexible load control' switch on the entity is turned on for the run and the events prelumo_load_start / prelumo_load_end are fired.",
           "clock_sync": "Prelumo sets the inverter clock to Home Assistant time when it drifts by more than the given number of seconds (also an hour after a DST change), at most once per 10 minutes. Needs the 'ustaw_zegar' action in the ESPHome firmware.",
-          "clock_sync_seconds": "The inverter switches the schedule slots by its own clock, so the slots shift by this much before Prelumo corrects it."
+          "clock_sync_seconds": "The inverter switches the schedule slots by its own clock, so the slots shift by this much before Prelumo corrects it.",
+          "grid_import_kw": "Maximum of the grid connection (all phases). The planner never buys more than this in an hour; the grid load limit must not be above it.",
+          "grid_limit_kw": "Above this load (sum of the three phases from the inverter, or a third of it on any one phase) Prelumo holds back the Tesla first, then the battery's grid charging. Checked every 30 s and on every change of the grid power (at most every 10 s). 0 = off. Must not exceed the grid import limit.",
+          "tesla_limit_mode": "Lower current: the charging current goes down by what the excess needs (below 5 A charging stops). Stop until room: charging stops and starts again after the minimum time, once it fits below the limit. Stop for the minimum time: charging stops and starts again after the minutes whatever the load. After the minimum time the current goes back up 2 A a minute while there is room.",
+          "tesla_limit_minutes": "The Tesla stays limited (or stopped) at least this long after the last cut.",
+          "grid_limit_battery": "Lowers the inverter's grid charge current (number …_ust_prad_ladowania_z_sieci) for what the Tesla could not take. Not in shadow mode or with automatic control off.",
+          "battery_limit_minutes": "The battery's grid charge current stays lowered at least this long; then it goes back up in steps (a quarter of it a minute) while there is room."
         }
       }
     },
@@ -180,7 +196,8 @@
       "invalid_safe_soc": "Safe level must be between min SoC and max SoC",
       "invalid_dhw_boosts": "Use 'HH:00-HH:00 target after [peak]' entries separated by ';' (whole hours; a temperature is a number or night/keep/morning/afternoon/evening; 10 ≤ after ≤ target ≤ 70).",
       "invalid_dhw_steps": "Use 'HH:MM temperature [peak]' entries separated by ';' (a temperature is a number or night/keep/morning/afternoon/evening, 10-70; one entry per time).",
-      "invalid_flex_loads": "Use 'name HH:00-HH:00 kWh kW [entity_id] [peak]' entries (whole hours, unique names)."
+      "invalid_flex_loads": "Use 'name HH:00-HH:00 kWh kW [entity_id] [peak]' entries (whole hours, unique names).",
+      "invalid_grid_limit": "Must not be above the grid import limit"
     }
   },
   "entity": {
@@ -259,6 +276,9 @@
       },
       "clock_drift": {
         "name": "Inverter clock wrong"
+      },
+      "grid_limit_active": {
+        "name": "Grid load limit active"
       }
     },
     "select": {
@@ -305,6 +325,9 @@
       },
       "load_control": {
         "name": "Flexible load control"
+      },
+      "grid_limit": {
+        "name": "Grid load limit"
       }
     },
     "time": {
@@ -378,6 +401,13 @@
         "none": "Normal",
         "grid_charge": "Grid charging",
         "sell": "Sell"
+      }
+    },
+    "tesla_limit_mode": {
+      "options": {
+        "reduce": "Lower the charging current",
+        "pause": "Stop charging until there is room (min. time)",
+        "pause_fixed": "Stop charging for the minimum time"
       }
     }
   },

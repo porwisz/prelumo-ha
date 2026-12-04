@@ -37,6 +37,8 @@ CONF_EV_POWER: Final = "ev_power"
 CONF_EV_CALENDAR: Final = "ev_calendar"
 CONF_EV_MANUAL_SOC: Final = "ev_manual_soc"
 CONF_EV_MANUAL_READY: Final = "ev_manual_ready"
+CONF_EV_AMPS: Final = "ev_amps"  # number: charging current (A) - grid import limiter
+CONF_EV_SWITCH: Final = "ev_charge_switch"  # switch: charging on/off - grid import limiter
 CONF_ALERT_ENTITY: Final = "alert_entity"
 CONF_OUTAGE_CALENDAR: Final = "outage_calendar"
 CONF_OUTAGE_ENTITY: Final = "outage_entity"
@@ -61,6 +63,8 @@ DEFAULTS: Final = {
     CONF_EV_LIMIT: "number.testowe_tesla_ble_904d3c_charging_limit",
     CONF_EV_PLUGGED: "binary_sensor.testowe_tesla_ble_904d3c_charger",
     CONF_EV_POWER: "sensor.testowe_tesla_ble_904d3c_charger_power",
+    CONF_EV_AMPS: "number.testowe_tesla_ble_904d3c_charging_amps",
+    CONF_EV_SWITCH: "switch.testowe_tesla_ble_904d3c_charger",
     CONF_OUTAGE_ENTITY: "sensor.deye_falownik_siec_napiecie_l1",
     CONF_OUTAGE_THRESHOLD: 180.0,
 }
@@ -118,6 +122,12 @@ OPT_DHW_STEPS: Final = "dhw_steps"
 OPT_FLEX_LOADS: Final = "flex_loads"
 OPT_CLOCK_SYNC: Final = "clock_sync"
 OPT_CLOCK_SYNC_SECONDS: Final = "clock_sync_seconds"
+OPT_GRID_LIMIT_KW: Final = "grid_limit_kw"
+OPT_GRID_LIMIT_TESLA: Final = "grid_limit_tesla"
+OPT_GRID_LIMIT_BATTERY: Final = "grid_limit_battery"
+OPT_TESLA_LIMIT_MODE: Final = "tesla_limit_mode"
+OPT_TESLA_LIMIT_MINUTES: Final = "tesla_limit_minutes"
+OPT_BATTERY_LIMIT_MINUTES: Final = "battery_limit_minutes"
 
 OPTION_DEFAULTS: Final = {
     OPT_CAPACITY: 20.0,
@@ -180,6 +190,15 @@ OPTION_DEFAULTS: Final = {
     OPT_FLEX_LOADS: "",
     OPT_CLOCK_SYNC: True,  # set the inverter clock to HA time when it drifts
     OPT_CLOCK_SYNC_SECONDS: 30,  # s of drift that triggers the correction
+    # grid import limiter: above this load (all phases, or a third of it on one phase) the car's
+    # charging and then the battery's grid charging are held back (0 = off). The connection's
+    # maximum is grid_import_kw; this threshold must not be above it.
+    OPT_GRID_LIMIT_KW: 0.0,
+    OPT_GRID_LIMIT_TESLA: True,
+    OPT_GRID_LIMIT_BATTERY: True,
+    OPT_TESLA_LIMIT_MODE: "reduce",  # reduce | pause | pause_fixed
+    OPT_TESLA_LIMIT_MINUTES: 10,  # min. time the car stays limited / stopped
+    OPT_BATTERY_LIMIT_MINUTES: 5,  # min. time the battery's grid charging stays limited
 }
 
 # --- runtime switches / select (restored state) ------------------------

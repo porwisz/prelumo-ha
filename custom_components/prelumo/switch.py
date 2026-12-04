@@ -25,6 +25,7 @@ SWITCHES = {
     "dhw_schedule": ("dhw_schedule", True, False),
     "dhw_evening": ("dhw_evening", True, True),
     "load_control": ("load_control", False, True),
+    "grid_limit": ("grid_limit_on", True, False),
 }
 
 

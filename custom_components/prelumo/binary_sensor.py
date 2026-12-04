@@ -21,6 +21,7 @@ async def async_setup_entry(
     async_add_entities([
         SellNow(c, "sell_now"), GridOutage(c, "grid_outage"), FallbackActive(c, "fallback_active"),
         FullChargeDue(c, "full_charge_due"), EmergencyCharge(c, "alert_charge"), ClockDrift(c, "clock_drift"),
+        GridLimitActive(c, "grid_limit_active"),
     ])
 
 
@@ -99,3 +100,15 @@ class ClockDrift(PrelumoEntity, BinarySensorEntity):
             "drift_s": round(drift.total_seconds()) if drift is not None else None,
             "last_set": synced.isoformat() if synced else None,
         }
+
+
+class GridLimitActive(PrelumoEntity, BinarySensorEntity):
+    """On while the grid load limiter holds back the car or the battery's grid charging."""
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.grid_limit.state.limiting
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return self.coordinator.grid_limit.attrs()

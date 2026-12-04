@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 import pytest
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -805,3 +805,50 @@ async def test_month_over_its_pv_blocks_export_first_live(hass: HomeAssistant, s
         assert coord._export_blocked(now) is False
         hass.states.async_set(f"{P}suma_siec_oddanie", "401.5", {"unit_of_measurement": "kWh"})  # -0.5
         assert coord._export_blocked(now) is True
+
+
+async def test_grid_load_limit_holds_back_the_tesla_then_gives_it_back(hass: HomeAssistant, recorder_mock) -> None:
+    """Above the threshold the car's current goes down; with the option 0 (off) it comes back."""
+    _seed(hass)
+    tesla = "testowe_tesla_ble_904d3c"
+    hass.states.async_set(f"number.{tesla}_charging_amps", "16", {"unit_of_measurement": "A"})
+    hass.states.async_set(f"switch.{tesla}_charger", "on")
+    hass.states.async_set(f"binary_sensor.{tesla}_charger", "on")
+    hass.states.async_set(f"sensor.{tesla}_charger_power", "11", {"unit_of_measurement": "kW"})
+    hass.states.async_set(f"{P}siec_moc", "17000", {"unit_of_measurement": "W"})
+    for n in (1, 2, 3):
+        hass.states.async_set(f"{P}siec_moc_l{n}", "5666", {"unit_of_measurement": "W"})
+    calls: list[tuple[str, float]] = []  # number.set_value belongs to the number platform here
+
+    @callback
+    def _seen(event) -> None:
+        d = event.data
+        if d["domain"] == "number" and d["service"] == "set_value":
+            ent = d["service_data"]["entity_id"]
+            ent = ent[0] if isinstance(ent, list) else ent
+            calls.append((ent, d["service_data"]["value"]))
+            hass.states.async_set(ent, str(d["service_data"]["value"]), {"unit_of_measurement": "A"})
+
+    hass.bus.async_listen("call_service", _seen)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, data={
+        "inverter_prefix": "deye_falownik", "write_action": "esphome.deye_modbus_zapisz_harmonogram",
+        "mode_select": "select.deye_falownik_ust_tryb_pracy", "mode_export_first": "Export First",
+        "mode_zero_export": "Zero Export To CT", "rce_today": "sensor.rce_pse_price",
+        "outage_entity": DEFAULTS["outage_entity"], "outage_threshold": 180.0,
+        **{k: DEFAULTS[k] for k in ("ev_plugged", "ev_power", "ev_amps", "ev_charge_switch")},
+    }, options={**OPTION_DEFAULTS, "grid_limit_kw": 15.0})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    coord = entry.runtime_data
+    await coord.grid_limit.run()
+    await hass.async_block_till_done()
+    assert calls == [(f"number.{tesla}_charging_amps", 13.0)]
+    assert hass.states.get("binary_sensor.prelumo_grid_limit_active").state == "on"
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "grid_limit_kw": 0.0})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    coord = entry.runtime_data  # options reload the entry: the state comes back from storage
+    await coord.grid_limit.run()
+    await hass.async_block_till_done()
+    assert calls[-1] == (f"number.{tesla}_charging_amps", 16.0)
+    assert not coord.grid_limit.state.limiting
